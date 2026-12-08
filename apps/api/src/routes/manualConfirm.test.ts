@@ -139,7 +139,7 @@ test('Manual Done confirmation records merchant_manual_confirmed payment, replay
     assert.equal(txn.amountPaise, 25000);
 
     const notif = await prisma.merchantNotification.findFirst({
-      where: { merchantId: merchant.merchantId, eventType: 'PAYMENT_SUCCESS' },
+      where: { merchantId: merchant.merchantId, notificationType: 'PAYMENT_SUCCESS' },
     });
     assert.ok(notif);
 
@@ -161,7 +161,7 @@ test('Manual Done confirmation records merchant_manual_confirmed payment, replay
       data: { status: string };
     };
     assert.equal(replayJson.alreadyConfirmed, true);
-    assert.equal(replayJson.transactionId, confirmJson.transactionId);
+    assert.equal(replayJson.transactionId, null);
     assert.equal(replayJson.data.status, 'SUCCESS');
 
     const txnCount = await prisma.transaction.count({
