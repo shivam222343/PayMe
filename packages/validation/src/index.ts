@@ -141,3 +141,13 @@ export const analyticsQuerySchema = z.object({
   days: z.coerce.number().int().min(1).max(90).default(7),
   months: z.coerce.number().int().min(1).max(24).default(6),
 });
+
+export const verifyIncomingPaymentMessageSchema = z.object({
+  rawMessage: z.string().trim().min(6).max(1200),
+  sender: z.string().trim().max(120).optional(),
+  packageName: z.string().trim().max(160).optional(),
+  channel: z.enum(['SMS', 'NOTIFICATION', 'WEBHOOK_FORWARDER']).default('SMS'),
+  orderId: z.string().uuid().optional(),
+  receivedAt: z.string().optional(),
+  deviceMessageId: z.string().trim().max(120).optional(),
+});

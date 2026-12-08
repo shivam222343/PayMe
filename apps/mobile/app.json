@@ -32,7 +32,9 @@
       "softwareKeyboardLayoutMode": "pan",
       "permissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA"
+        "android.permission.CAMERA",
+        "android.permission.RECEIVE_SMS",
+        "android.permission.READ_SMS"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#123C2E",

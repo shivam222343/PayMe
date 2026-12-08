@@ -6,6 +6,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,6 +25,15 @@ import {
   shareQrMessageOnly,
   shareQrWithImageAndExpiry,
 } from '../../services/qrShare';
+import {
+  getPaymentListenerStatus,
+  openNotificationAccessSettings,
+  PaymentListenerStatus,
+  requestAndroidSmsPermissions,
+  scanRecentInboxForOrder,
+  setActivePaymentOrderId,
+  subscribeToVerifiedPayments,
+} from '../../services/paymentMessageListener';
 import { getMerchantSocket, SOCKET_EVENTS } from '../../services/socket';
 import { announcePaymentSuccess } from '../../services/voiceFeedback';
 import { useAuthStore } from '../../store/authStore';
@@ -63,6 +74,12 @@ export default function QrPaymentScreen() {
   const [sharing, setSharing] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [verifiedTxnRef, setVerifiedTxnRef] = useState<string | null>(null);
+  const [shouldAutoRedirectHome, setShouldAutoRedirectHome] = useState(false);
+  const [listenerStatus, setListenerStatus] = useState<PaymentListenerStatus>({
+    available: false,
+    smsGranted: false,
+    notificationEnabled: false,
+  });
   const announcedOrderIdRef = useRef<string | null>(null);
   const qrCardRef = useRef<UpiQrCardHandle>(null);
 
@@ -142,6 +159,7 @@ export default function QrPaymentScreen() {
     const onSuccess = (payload: { orderId?: string; providerTransactionReference?: string }) => {
       if (payload?.orderId === order.id) {
         setOrder((prev) => (prev ? { ...prev, status: 'SUCCESS' } : prev));
+        setShouldAutoRedirectHome(true);
         if (payload.providerTransactionReference) {
           setVerifiedTxnRef(payload.providerTransactionReference);
         }
@@ -166,7 +184,15 @@ export default function QrPaymentScreen() {
       void paymentsApi
         .getOrder(order.id)
         .then((latest) => {
-          setOrder((prev) => (prev && prev.status !== latest.status ? latest : prev));
+          setOrder((prev) => {
+            if (prev && prev.status !== latest.status) {
+              if (latest.status === 'SUCCESS') {
+                setShouldAutoRedirectHome(true);
+              }
+              return latest;
+            }
+            return prev;
+          });
         })
         .catch(() => undefined);
     }, 10000);
@@ -179,13 +205,97 @@ export default function QrPaymentScreen() {
     };
   }, [order]);
 
-  // Play success chime + announce amount in merchant's preferred language when verified
+  // Listen to native Android SMS + UPI app notifications while open
+  useEffect(() => {
+    const refreshStatus = () => {
+      void getPaymentListenerStatus().then(setListenerStatus);
+    };
+    refreshStatus();
+
+    const appStateSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refreshStatus();
+      }
+    });
+
+    return () => {
+      appStateSub.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!order) return;
+    const isOrderOpen =
+      order.status === 'PENDING' || order.status === 'CREATED' || order.status === 'PROCESSING';
+    if (!isOrderOpen) {
+      setActivePaymentOrderId(null);
+      return;
+    }
+
+    setActivePaymentOrderId(order.id);
+
+    const handleVerified = (result: {
+      order: PaymentOrderDto | null;
+      parsed: { utrReference: string | null; sourceApp: string };
+    }) => {
+      if (!result.order || result.order.id !== order.id) return;
+      setShouldAutoRedirectHome(true);
+      setOrder(result.order);
+      if (result.parsed.utrReference) {
+        setVerifiedTxnRef(`UTR_${result.parsed.utrReference}`);
+      } else {
+        setVerifiedTxnRef(`${result.parsed.sourceApp}_${order.orderReference}`);
+      }
+      void queryClient.invalidateQueries({ queryKey: ['recent-payment-orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['payment-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['transactions-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    };
+
+    const unsubscribe = subscribeToVerifiedPayments(handleVerified);
+
+    // Poll recent SMS inbox every 2.5s while open in case OEM throttles SMS broadcast delivery
+    void scanRecentInboxForOrder(order.id, order.createdAt);
+    const inboxPoll = setInterval(() => {
+      void scanRecentInboxForOrder(order.id, order.createdAt);
+    }, 2500);
+
+    return () => {
+      setActivePaymentOrderId(null);
+      unsubscribe();
+      clearInterval(inboxPoll);
+    };
+  }, [order?.id, order?.status, order?.createdAt, queryClient]);
+
+  // Play success chime + announce amount, then redirect to Home once tick & speech finish
   useEffect(() => {
     if (!order || order.status !== 'SUCCESS') return;
     if (announcedOrderIdRef.current === order.id) return;
     announcedOrderIdRef.current = order.id;
-    void announcePaymentSuccess(order.amountPaise, user?.preferredLanguage ?? 'EN');
-  }, [order, user?.preferredLanguage]);
+
+    let cancelled = false;
+    const minTickDurationMs = 1200;
+
+    const runSuccessFeedbackAndRedirect = async () => {
+      await Promise.all([
+        announcePaymentSuccess(order.amountPaise, user?.preferredLanguage ?? 'EN'),
+        new Promise<void>((resolve) => setTimeout(resolve, minTickDurationMs)),
+      ]);
+
+      if (cancelled || !shouldAutoRedirectHome) return;
+
+      await new Promise<void>((resolve) => setTimeout(resolve, 250));
+      if (!cancelled) {
+        router.replace('/(tabs)');
+      }
+    };
+
+    void runSuccessFeedbackAndRedirect();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [order?.id, order?.status, order?.amountPaise, shouldAutoRedirectHome, user?.preferredLanguage, router]);
 
   useEffect(() => {
     if (!order) return;
@@ -222,6 +332,7 @@ export default function QrPaymentScreen() {
     setConfirmingManual(true);
     try {
       const updated = await paymentsApi.confirmManualOrder(order.id);
+      setShouldAutoRedirectHome(true);
       setOrder((prev) => (prev ? { ...prev, status: updated.status } : updated));
       setVerifiedTxnRef(`MANUAL_${order.orderReference}`);
       void queryClient.invalidateQueries({ queryKey: ['recent-payment-orders'] });
@@ -355,6 +466,9 @@ export default function QrPaymentScreen() {
             {verifiedTxnRef ? (
               <Text style={styles.metaRow}>Provider Ref: {verifiedTxnRef}</Text>
             ) : null}
+            {shouldAutoRedirectHome ? (
+              <Text style={styles.redirectHint}>Returning to Home...</Text>
+            ) : null}
             <View style={styles.actions}>
               <PrimaryButton title="Accept Next Payment" onPress={() => router.replace('/(tabs)')} />
               <PrimaryButton
@@ -438,11 +552,78 @@ export default function QrPaymentScreen() {
             </View>
 
             <View style={styles.noticeBox}>
-              <Text style={styles.noticeText}>
-                {order.verificationMode === 'UNVERIFIED_DEV_QR'
-                  ? 'Direct UPI QR mode: automatic payment verification requires an authorized payment provider integration.'
-                  : 'Waiting for authoritative provider confirmation.'}
-              </Text>
+              {listenerStatus.available ? (
+                <View style={styles.listenerStatusWrap}>
+                  <Text style={styles.listenerStatusTitle}>
+                    {listenerStatus.smsGranted && listenerStatus.notificationEnabled
+                      ? 'Auto-Verifying: Listening to Bank SMS & UPI App Alerts'
+                      : 'Auto-Verify Setup (Reads Bank SMS & Paytm/PhonePe/GPay Alerts)'}
+                  </Text>
+                  <View style={styles.listenerChipsRow}>
+                    <Pressable
+                      style={[
+                        styles.listenerChip,
+                        listenerStatus.smsGranted && styles.listenerChipActive,
+                      ]}
+                      onPress={() => {
+                        void requestAndroidSmsPermissions().then(() =>
+                          getPaymentListenerStatus().then(setListenerStatus),
+                        );
+                      }}
+                    >
+                      <Ionicons
+                        name={listenerStatus.smsGranted ? 'checkmark-circle' : 'mail-unread-outline'}
+                        size={14}
+                        color={listenerStatus.smsGranted ? '#15803D' : '#9A3412'}
+                      />
+                      <Text
+                        style={[
+                          styles.listenerChipText,
+                          listenerStatus.smsGranted && styles.listenerChipTextActive,
+                        ]}
+                      >
+                        {listenerStatus.smsGranted ? 'Bank SMS On' : 'Enable SMS'}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      style={[
+                        styles.listenerChip,
+                        listenerStatus.notificationEnabled && styles.listenerChipActive,
+                      ]}
+                      onPress={() => {
+                        if (!listenerStatus.notificationEnabled) {
+                          void openNotificationAccessSettings();
+                        }
+                      }}
+                    >
+                      <Ionicons
+                        name={
+                          listenerStatus.notificationEnabled
+                            ? 'checkmark-circle'
+                            : 'notifications-outline'
+                        }
+                        size={14}
+                        color={listenerStatus.notificationEnabled ? '#15803D' : '#9A3412'}
+                      />
+                      <Text
+                        style={[
+                          styles.listenerChipText,
+                          listenerStatus.notificationEnabled && styles.listenerChipTextActive,
+                        ]}
+                      >
+                        {listenerStatus.notificationEnabled ? 'App Alerts On' : 'Enable App Alerts'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <Text style={styles.noticeText}>
+                  {Platform.OS === 'android'
+                    ? 'Live SMS & UPI notification auto-verify requires the PayMe Android APK build. You can still tap Done below after seeing customer confirmation.'
+                    : 'Waiting for payment confirmation. Use Done below after viewing customer payment if no gateway webhook is configured.'}
+                </Text>
+              )}
             </View>
 
             <View style={styles.actions}>
@@ -534,6 +715,7 @@ const styles = StyleSheet.create({
   },
   successTitle: { fontSize: 24, fontWeight: '800', color: theme.colors.primary },
   successSub: { fontSize: 15, color: theme.colors.textSecondary, textAlign: 'center' },
+  redirectHint: { fontSize: 13, fontWeight: '700', color: theme.colors.accent },
   qrSection: { width: '100%', alignItems: 'center', gap: 14 },
   statusRow: {
     width: '100%',
@@ -618,6 +800,42 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   noticeText: { fontSize: 12, color: theme.colors.textPrimary, textAlign: 'center', lineHeight: 17 },
+  listenerStatusWrap: { gap: 8, alignItems: 'center' },
+  listenerStatusTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: theme.colors.primary,
+    textAlign: 'center',
+  },
+  listenerChipsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  listenerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: theme.radius.full,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: theme.colors.orange,
+  },
+  listenerChipActive: {
+    backgroundColor: '#DCFCE7',
+    borderColor: '#16A34A',
+  },
+  listenerChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#9A3412',
+  },
+  listenerChipTextActive: {
+    color: '#15803D',
+  },
   actions: { width: '100%', gap: 10 },
   doneBtn: {
     minHeight: 54,

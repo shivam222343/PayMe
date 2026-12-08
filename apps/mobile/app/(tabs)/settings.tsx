@@ -2,10 +2,12 @@ import { SupportedLanguage } from '@payme/types';
 import { upiIdSchema } from '@payme/validation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AppState,
   Linking,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +20,13 @@ import { PrimaryButton } from '../../components/PrimaryButton';
 import { LANGUAGE_LABELS } from '../../constants/i18n';
 import { theme } from '../../constants/theme';
 import { ApiClientError, authApi, merchantApi } from '../../services/api';
+import {
+  getPaymentListenerStatus,
+  openAppPermissionsSettings,
+  openNotificationAccessSettings,
+  PaymentListenerStatus,
+  requestAndroidSmsPermissions,
+} from '../../services/paymentMessageListener';
 import { useAuthStore } from '../../store/authStore';
 
 const LANGUAGES: SupportedLanguage[] = ['EN', 'HI', 'MR'];
@@ -38,6 +47,22 @@ export default function SettingsTabScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+  const [listenerStatus, setListenerStatus] = useState<PaymentListenerStatus>({
+    available: false,
+    smsGranted: false,
+    notificationEnabled: false,
+  });
+
+  useEffect(() => {
+    const syncStatus = () => {
+      void getPaymentListenerStatus().then(setListenerStatus);
+    };
+    syncStatus();
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') syncStatus();
+    });
+    return () => sub.remove();
+  }, []);
 
   const voiceSettingsQuery = useQuery({
     queryKey: ['merchant-voice-settings'],
@@ -250,6 +275,67 @@ export default function SettingsTabScreen() {
               onPress={() => void handleClearGroqKey()}
             />
           ) : null}
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Auto Payment Verify (SMS &amp; UPI Apps)</Text>
+          <Text style={styles.helperText}>
+            Automatically reads incoming bank SMS and Paytm, PhonePe, Google Pay, BHIM, or banking app payment notifications to confirm QR orders without tapping Done.
+          </Text>
+          {listenerStatus.available ? (
+            <>
+              <View style={styles.groqStatusBadge}>
+                <Text style={styles.groqStatusText}>
+                  Bank SMS Reader: {listenerStatus.smsGranted ? 'Enabled' : 'Not granted'}
+                  {'  •  '}
+                  App Alerts (Paytm/PhonePe/GPay):{' '}
+                  {listenerStatus.notificationEnabled ? 'Enabled' : 'Not enabled'}
+                </Text>
+              </View>
+              <PrimaryButton
+                title={
+                  listenerStatus.smsGranted
+                    ? 'Bank SMS Permission Granted'
+                    : 'Grant Bank SMS Permission'
+                }
+                variant={listenerStatus.smsGranted ? 'secondary' : 'primary'}
+                onPress={() => {
+                  void requestAndroidSmsPermissions().then(async (granted) => {
+                    const updated = await getPaymentListenerStatus();
+                    setListenerStatus(updated);
+                    if (granted) {
+                      setStatusMessage('Bank SMS permission granted for automatic payment verification.');
+                    } else {
+                      setErrorMessage('SMS permission denied. You can allow it from App Settings.');
+                    }
+                  });
+                }}
+              />
+              <PrimaryButton
+                title={
+                  listenerStatus.notificationEnabled
+                    ? 'UPI Notification Access Enabled (Manage)'
+                    : 'Enable Notification Access (Paytm/PhonePe/GPay)'
+                }
+                variant={listenerStatus.notificationEnabled ? 'secondary' : 'primary'}
+                onPress={() => void openNotificationAccessSettings()}
+              />
+              <Pressable
+                onPress={() => void openAppPermissionsSettings()}
+                style={styles.inlineLink}
+              >
+                <Text style={styles.inlineLinkText}>Open Android App Permissions Settings →</Text>
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.groqStatusBadge}>
+              <Text style={styles.groqStatusText}>
+                {Platform.OS === 'android'
+                  ? 'Running in Expo Go: native SMS & UPI notification listener is active only in the built PayMe Android APK.'
+                  : 'Android-only feature: Bank SMS and UPI app notification reading runs on the PayMe Android APK.'}
+              </Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.card}>

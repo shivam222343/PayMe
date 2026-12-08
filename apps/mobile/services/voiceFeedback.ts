@@ -97,16 +97,41 @@ export async function announcePaymentSuccess(
 
   const phrase = buildPaymentAnnouncementText(amountPaise, language);
 
-  setTimeout(() => {
-    try {
-      Speech.stop();
-      Speech.speak(phrase, {
-        language: SPEECH_LOCALE[language],
-        rate: 0.95,
-        pitch: 1.0,
-      });
-    } catch {
-      // Speech synthesis unavailable on host
-    }
-  }, 420);
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+
+    // Safety fallback in case TTS callbacks never fire on muted/unsupported devices
+    const safetyTimer = setTimeout(finish, 4500);
+
+    setTimeout(() => {
+      try {
+        Speech.stop();
+        Speech.speak(phrase, {
+          language: SPEECH_LOCALE[language],
+          rate: 0.95,
+          pitch: 1.0,
+          onDone: () => {
+            clearTimeout(safetyTimer);
+            finish();
+          },
+          onStopped: () => {
+            clearTimeout(safetyTimer);
+            finish();
+          },
+          onError: () => {
+            clearTimeout(safetyTimer);
+            finish();
+          },
+        });
+      } catch {
+        clearTimeout(safetyTimer);
+        finish();
+      }
+    }, 420);
+  });
 }

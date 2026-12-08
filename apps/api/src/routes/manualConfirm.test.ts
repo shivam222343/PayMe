@@ -65,7 +65,7 @@ async function setupMerchant(baseUrl: string, suffix: string, upiId: string) {
     },
     body: JSON.stringify({ upiId }),
   });
-  assert.equal(upiRes.status, 200);
+  assert.equal(upiRes.status, 201);
 
   return { phone, token, merchantId: merchantJson.data.id };
 }
@@ -94,7 +94,7 @@ test('Manual Done confirmation records merchant_manual_confirmed payment, replay
       },
       body: JSON.stringify({
         amountPaise: 25000,
-        source: 'QUICK_KEYPAD',
+        source: 'MANUAL',
         idempotencyKey: `manual_confirm_${suffix}_1`,
       }),
     });
@@ -120,13 +120,13 @@ test('Manual Done confirmation records merchant_manual_confirmed payment, replay
       success: boolean;
       alreadyConfirmed: boolean;
       transactionId: string | null;
-      data: { id: string; status: string; amountInr: number };
+      data: { id: string; status: string; amountInr: string };
     };
     assert.equal(confirmJson.success, true);
     assert.equal(confirmJson.alreadyConfirmed, false);
     assert.ok(confirmJson.transactionId);
     assert.equal(confirmJson.data.status, 'SUCCESS');
-    assert.equal(confirmJson.data.amountInr, 250);
+    assert.equal(confirmJson.data.amountInr, '250.00');
 
     // Verify Transaction and MerchantNotification rows
     const txn = await prisma.transaction.findUnique({
@@ -178,7 +178,7 @@ test('Manual Done confirmation records merchant_manual_confirmed payment, replay
       },
       body: JSON.stringify({
         amountPaise: 5000,
-        source: 'QUICK_KEYPAD',
+        source: 'MANUAL',
         idempotencyKey: `manual_confirm_${suffix}_2`,
       }),
     });

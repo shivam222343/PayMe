@@ -8,6 +8,7 @@ import {
   refundTransactionSchema,
   supportedLanguageSchema,
   transactionFilterQuerySchema,
+  verifyIncomingPaymentMessageSchema,
 } from '@payme/validation';
 import {
   cancelPaymentOrderController,
@@ -22,6 +23,7 @@ import {
   recordCashPaymentController,
   refundTransactionController,
   transcribeVoiceAudioController,
+  verifyIncomingMessageController,
 } from '../controllers/payment.controller';
 import { authenticate, requireMerchant } from '../middleware/auth';
 import { validateBody, validateQuery } from '../middleware/validate';
@@ -53,6 +55,11 @@ paymentRouter.get('/orders', validateQuery(paginationQuerySchema), listPaymentOr
 paymentRouter.get('/orders/:id', getPaymentOrderController);
 paymentRouter.post('/:id/cancel', cancelPaymentOrderController);
 paymentRouter.post('/:id/confirm-manual', confirmManualPaymentOrderController);
+paymentRouter.post(
+  '/verify-incoming-message',
+  validateBody(verifyIncomingPaymentMessageSchema),
+  verifyIncomingMessageController,
+);
 
 paymentRouter.get('/transactions', validateQuery(transactionFilterQuerySchema), listTransactionsController);
 paymentRouter.get('/transactions/:id', getTransactionByIdController);

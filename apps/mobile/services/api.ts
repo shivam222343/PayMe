@@ -287,6 +287,22 @@ export interface PaymentOrderDto {
   createdAt: string;
 }
 
+export interface VerifyIncomingMessageResult {
+  matched: boolean;
+  alreadyVerified: boolean;
+  reason: string;
+  parsed: {
+    isCredit: boolean;
+    amountPaise: number | null;
+    utrReference: string | null;
+    payerVpa: string | null;
+    sourceApp: string;
+    confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+  };
+  order: PaymentOrderDto | null;
+  transactionId: string | null;
+}
+
 export const paymentsApi = {
   createOrder(input: {
     amountPaise: number;
@@ -353,6 +369,22 @@ export const paymentsApi = {
     return request<PaymentOrderDto>(`/payments/${id}/confirm-manual`, {
       method: 'POST',
       auth: true,
+    });
+  },
+
+  verifyIncomingMessage(input: {
+    rawMessage: string;
+    sender?: string;
+    packageName?: string;
+    channel: 'SMS' | 'NOTIFICATION' | 'WEBHOOK_FORWARDER';
+    orderId?: string;
+    receivedAt?: string;
+    deviceMessageId?: string;
+  }) {
+    return request<VerifyIncomingMessageResult>('/payments/verify-incoming-message', {
+      method: 'POST',
+      auth: true,
+      body: JSON.stringify(input),
     });
   },
 

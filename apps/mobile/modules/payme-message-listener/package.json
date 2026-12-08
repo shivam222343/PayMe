@@ -1,0 +1,6 @@
+{
+  "name": "payme-message-listener",
+  "version": "1.0.0",
+  "description": "Local Expo module for reading Android incoming payment SMS and UPI app notifications",
+  "private": true
+}

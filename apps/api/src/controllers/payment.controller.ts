@@ -6,6 +6,7 @@ import {
   createMerchantPaymentOrder,
   getMerchantPaymentOrderById,
   listMerchantPaymentOrders,
+  verifyIncomingPaymentMessage,
 } from '../services/paymentOrder.service';
 import { transcribeAndParseVoiceAudio } from '../services/speechTranscription.service';
 import {
@@ -202,6 +203,24 @@ export async function confirmManualPaymentOrderController(
       data: result.order,
       transactionId: result.transactionId,
       alreadyConfirmed: result.alreadyConfirmed,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function verifyIncomingMessageController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const merchantId = req.auth!.merchantId!;
+    const userId = req.auth!.userId;
+    const result = await verifyIncomingPaymentMessage(merchantId, userId, req.body);
+    res.json({
+      success: true,
+      data: result,
     });
   } catch (err) {
     next(err);

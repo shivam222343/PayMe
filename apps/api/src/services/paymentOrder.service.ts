@@ -1,6 +1,11 @@
 import { Prisma } from '@prisma/client';
 import QRCode from 'qrcode';
-import { generateOrderReference, formatInrDisplay, paiseToInrDecimalString } from '@payme/shared';
+import {
+  formatInrDisplay,
+  generateOrderReference,
+  paiseToInrDecimalString,
+  parseIncomingPaymentMessage,
+} from '@payme/shared';
 import { SOCKET_EVENTS, SupportedLanguage } from '@payme/types';
 import { prisma } from '../config/prisma';
 import { getPaymentProvider } from '../integrations/payment';
@@ -306,6 +311,102 @@ export async function cancelMerchantPaymentOrder(
   return cancelled;
 }
 
+async function completeOrderWithMerchantVerification(params: {
+  existing: NonNullable<Awaited<ReturnType<typeof prisma.paymentOrder.findFirst>>>;
+  userId: string;
+  provider: string;
+  txnReference: string;
+  notificationMessage: string;
+  auditAction: string;
+  auditMetadata: Prisma.InputJsonValue;
+}) {
+  const { existing, userId, provider, txnReference, notificationMessage, auditAction, auditMetadata } =
+    params;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const latestOrder = await tx.paymentOrder.findUnique({ where: { id: existing.id } });
+    if (latestOrder?.status === 'SUCCESS') {
+      return { updatedOrder: latestOrder, transaction: null, notification: null, alreadyConfirmed: true };
+    }
+
+    const updatedOrder = await tx.paymentOrder.update({
+      where: { id: existing.id },
+      data: { status: 'SUCCESS' },
+    });
+
+    const existingTxn = await tx.transaction.findUnique({
+      where: { providerTransactionReference: txnReference },
+    });
+
+    const transaction =
+      existingTxn ??
+      (await tx.transaction.create({
+        data: {
+          paymentOrderId: existing.id,
+          merchantId: existing.merchantId,
+          provider,
+          providerTransactionReference: txnReference,
+          amountPaise: existing.amountPaise,
+          paymentMethod: 'UPI',
+          status: 'SUCCESS',
+          paidAt: new Date(),
+        },
+      }));
+
+    const notification = await tx.merchantNotification.create({
+      data: {
+        merchantId: existing.merchantId,
+        title: `Payment Received: ${formatInrDisplay(existing.amountPaise)}`,
+        message: notificationMessage,
+        notificationType: 'PAYMENT_SUCCESS',
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId,
+        merchantId: existing.merchantId,
+        action: auditAction,
+        entityType: 'Transaction',
+        entityId: transaction.id,
+        metadata: auditMetadata,
+      },
+    });
+
+    return { updatedOrder, transaction, notification, alreadyConfirmed: false };
+  });
+
+  if (result.alreadyConfirmed || !result.transaction || !result.notification) {
+    return {
+      order: await formatOrderResponse(result.updatedOrder),
+      alreadyConfirmed: true,
+      transactionId: null as string | null,
+    };
+  }
+
+  await deleteEphemeralValue(`payment:session:${existing.id}`);
+
+  const io = getSocketServer();
+  const room = `merchant:${existing.merchantId}`;
+  io?.to(room).emit(SOCKET_EVENTS.PAYMENT_SUCCESS, {
+    orderId: existing.id,
+    orderReference: existing.orderReference,
+    transactionId: result.transaction.id,
+    amountPaise: existing.amountPaise,
+    providerTransactionReference: txnReference,
+  });
+  io?.to(room).emit(SOCKET_EVENTS.DASHBOARD_UPDATED, {
+    merchantId: existing.merchantId,
+  });
+  io?.to(room).emit(SOCKET_EVENTS.NOTIFICATION_NEW, result.notification);
+
+  return {
+    order: await formatOrderResponse(result.updatedOrder),
+    alreadyConfirmed: false,
+    transactionId: result.transaction.id,
+  };
+}
+
 export async function confirmManualMerchantPaymentOrder(
   merchantId: string,
   userId: string,
@@ -341,79 +442,199 @@ export async function confirmManualMerchantPaymentOrder(
 
   const manualTxnRef = `MANUAL_${existing.orderReference}`;
 
-  const result = await prisma.$transaction(async (tx) => {
-    const updatedOrder = await tx.paymentOrder.update({
-      where: { id: existing.id },
-      data: { status: 'SUCCESS' },
-    });
+  return completeOrderWithMerchantVerification({
+    existing,
+    userId,
+    provider: 'merchant_manual_confirmed',
+    txnReference: manualTxnRef,
+    notificationMessage: `Confirmed by merchant after viewing customer payment for ${existing.orderReference}.`,
+    auditAction: 'PAYMENT_MANUALLY_CONFIRMED',
+    auditMetadata: {
+      orderId: existing.id,
+      orderReference: existing.orderReference,
+      provider: 'merchant_manual_confirmed',
+      providerTransactionReference: manualTxnRef,
+      amountPaise: existing.amountPaise,
+    },
+  });
+}
 
-    const existingTxn = await tx.transaction.findUnique({
-      where: { providerTransactionReference: manualTxnRef },
-    });
+export async function verifyIncomingPaymentMessage(
+  merchantId: string,
+  userId: string,
+  input: {
+    rawMessage: string;
+    sender?: string;
+    packageName?: string;
+    channel: 'SMS' | 'NOTIFICATION' | 'WEBHOOK_FORWARDER';
+    orderId?: string;
+    receivedAt?: string;
+    deviceMessageId?: string;
+  },
+) {
+  const parsed = parseIncomingPaymentMessage({
+    rawMessage: input.rawMessage,
+    sender: input.sender,
+    packageName: input.packageName,
+  });
 
-    const transaction =
-      existingTxn ??
-      (await tx.transaction.create({
-        data: {
-          paymentOrderId: existing.id,
-          merchantId: existing.merchantId,
-          provider: 'merchant_manual_confirmed',
-          providerTransactionReference: manualTxnRef,
-          amountPaise: existing.amountPaise,
-          paymentMethod: 'UPI',
-          status: 'SUCCESS',
-          paidAt: new Date(),
+  if (!parsed.isCredit || !parsed.amountPaise) {
+    return {
+      matched: false,
+      alreadyVerified: false,
+      reason: parsed.rejectionReason ?? 'NOT_A_CREDIT_PAYMENT',
+      parsed,
+      order: null,
+      transactionId: null as string | null,
+    };
+  }
+
+  const utrTxnRef = parsed.utrReference ? `UTR_${parsed.utrReference}` : null;
+  if (utrTxnRef) {
+    const existingUtrTxn = await prisma.transaction.findUnique({
+      where: { providerTransactionReference: utrTxnRef },
+    });
+    if (existingUtrTxn) {
+      if (input.orderId && existingUtrTxn.paymentOrderId === input.orderId && existingUtrTxn.merchantId === merchantId) {
+        const alreadyOrder = await prisma.paymentOrder.findUnique({ where: { id: input.orderId } });
+        return {
+          matched: true,
+          alreadyVerified: true,
+          reason: 'UTR_ALREADY_PROCESSED',
+          parsed,
+          order: alreadyOrder ? await formatOrderResponse(alreadyOrder) : null,
+          transactionId: existingUtrTxn.id,
+        };
+      }
+      return {
+        matched: false,
+        alreadyVerified: false,
+        reason: 'UTR_ALREADY_USED',
+        parsed,
+        order: null,
+        transactionId: null as string | null,
+      };
+    }
+  }
+
+  const parsedReceivedMs = input.receivedAt ? Date.parse(input.receivedAt) : Date.now();
+  const receivedMs = Number.isFinite(parsedReceivedMs) ? parsedReceivedMs : Date.now();
+
+  let candidate = input.orderId
+    ? await prisma.paymentOrder.findFirst({
+        where: { id: input.orderId, merchantId },
+      })
+    : await prisma.paymentOrder.findFirst({
+        where: {
+          merchantId,
+          amountPaise: parsed.amountPaise,
+          status: { in: ['CREATED', 'PENDING'] },
+          expiresAt: { gt: new Date(Date.now() - 120_000) },
         },
-      }));
+        orderBy: { createdAt: 'desc' },
+      });
 
-    const notification = await tx.merchantNotification.create({
-      data: {
-        merchantId: existing.merchantId,
-        title: `Payment Received: ${formatInrDisplay(existing.amountPaise)}`,
-        message: `Confirmed by merchant after viewing customer payment for ${existing.orderReference}.`,
-        notificationType: 'PAYMENT_SUCCESS',
-      },
-    });
+  if (!candidate) {
+    return {
+      matched: false,
+      alreadyVerified: false,
+      reason: 'NO_MATCHING_OPEN_ORDER',
+      parsed,
+      order: null,
+      transactionId: null as string | null,
+    };
+  }
 
-    await tx.auditLog.create({
-      data: {
-        userId,
-        merchantId: existing.merchantId,
-        action: 'PAYMENT_MANUALLY_CONFIRMED',
-        entityType: 'Transaction',
-        entityId: transaction.id,
-        metadata: {
-          orderId: existing.id,
-          orderReference: existing.orderReference,
-          provider: 'merchant_manual_confirmed',
-          providerTransactionReference: manualTxnRef,
-          amountPaise: existing.amountPaise,
-        },
-      },
-    });
+  if (candidate.status === 'SUCCESS') {
+    return {
+      matched: true,
+      alreadyVerified: true,
+      reason: 'ORDER_ALREADY_PAID',
+      parsed,
+      order: await formatOrderResponse(candidate),
+      transactionId: null as string | null,
+    };
+  }
 
-    return { updatedOrder, transaction, notification };
+  const isRecentlyExpired =
+    candidate.status === 'EXPIRED' &&
+    Date.now() - candidate.expiresAt.getTime() <= 120_000;
+
+  if (
+    candidate.status !== 'CREATED' &&
+    candidate.status !== 'PENDING' &&
+    !isRecentlyExpired
+  ) {
+    return {
+      matched: false,
+      alreadyVerified: false,
+      reason: `ORDER_IN_${candidate.status}_STATE`,
+      parsed,
+      order: null,
+      transactionId: null as string | null,
+    };
+  }
+
+  if (candidate.amountPaise !== parsed.amountPaise) {
+    return {
+      matched: false,
+      alreadyVerified: false,
+      reason: 'AMOUNT_MISMATCH',
+      parsed,
+      order: null,
+      transactionId: null as string | null,
+    };
+  }
+
+  // Prevent old inbox SMS / historical alerts from confirming newly created QR orders
+  if (receivedMs < candidate.createdAt.getTime() - 30_000) {
+    return {
+      matched: false,
+      alreadyVerified: false,
+      reason: 'MESSAGE_OLDER_THAN_ORDER',
+      parsed,
+      order: null,
+      transactionId: null as string | null,
+    };
+  }
+
+  const provider =
+    input.channel === 'SMS'
+      ? 'android_sms_listener'
+      : input.channel === 'NOTIFICATION'
+        ? 'android_notification_listener'
+        : 'webhook_forwarder';
+  const txnReference = utrTxnRef ?? `AUTO_${candidate.orderReference}`;
+  const utrSuffix = parsed.utrReference ? ` (Ref: ${parsed.utrReference})` : '';
+
+  const completion = await completeOrderWithMerchantVerification({
+    existing: candidate,
+    userId,
+    provider,
+    txnReference,
+    notificationMessage: `Auto-verified via ${parsed.sourceApp} ${input.channel.toLowerCase()}${utrSuffix} for ${candidate.orderReference}.`,
+    auditAction: 'PAYMENT_AUTO_VERIFIED_FROM_MESSAGE',
+    auditMetadata: {
+      orderId: candidate.id,
+      orderReference: candidate.orderReference,
+      provider,
+      providerTransactionReference: txnReference,
+      sourceApp: parsed.sourceApp,
+      channel: input.channel,
+      sender: input.sender ?? null,
+      utrReference: parsed.utrReference,
+      payerVpa: parsed.payerVpa,
+      deviceMessageId: input.deviceMessageId ?? null,
+      amountPaise: candidate.amountPaise,
+    },
   });
-
-  await deleteEphemeralValue(`payment:session:${existing.id}`);
-
-  const io = getSocketServer();
-  const room = `merchant:${existing.merchantId}`;
-  io?.to(room).emit(SOCKET_EVENTS.PAYMENT_SUCCESS, {
-    orderId: existing.id,
-    orderReference: existing.orderReference,
-    transactionId: result.transaction.id,
-    amountPaise: existing.amountPaise,
-    providerTransactionReference: manualTxnRef,
-  });
-  io?.to(room).emit(SOCKET_EVENTS.DASHBOARD_UPDATED, {
-    merchantId: existing.merchantId,
-  });
-  io?.to(room).emit(SOCKET_EVENTS.NOTIFICATION_NEW, result.notification);
 
   return {
-    order: await formatOrderResponse(result.updatedOrder),
-    alreadyConfirmed: false,
-    transactionId: result.transaction.id,
+    matched: true,
+    alreadyVerified: completion.alreadyConfirmed,
+    reason: 'VERIFIED',
+    parsed,
+    order: completion.order,
+    transactionId: completion.transactionId,
   };
 }

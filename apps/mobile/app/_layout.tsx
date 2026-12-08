@@ -5,6 +5,10 @@ import { useEffect } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { theme } from '../constants/theme';
 import {
+  startGlobalIncomingPaymentListener,
+  subscribeToVerifiedPayments,
+} from '../services/paymentMessageListener';
+import {
   connectMerchantSocket,
   disconnectMerchantSocket,
   SOCKET_EVENTS,
@@ -53,7 +57,14 @@ export default function RootLayout() {
     socket.on(SOCKET_EVENTS.DASHBOARD_UPDATED, refreshQueries);
     socket.on(SOCKET_EVENTS.NOTIFICATION_NEW, onNotification);
 
+    const stopMessageListener = startGlobalIncomingPaymentListener();
+    const unsubscribeVerified = subscribeToVerifiedPayments(() => {
+      refreshQueries();
+    });
+
     return () => {
+      stopMessageListener();
+      unsubscribeVerified();
       socket.off(SOCKET_EVENTS.PAYMENT_CREATED, refreshQueries);
       socket.off(SOCKET_EVENTS.PAYMENT_SUCCESS, refreshQueries);
       socket.off(SOCKET_EVENTS.PAYMENT_FAILED, refreshQueries);
