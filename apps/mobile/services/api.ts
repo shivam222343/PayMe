@@ -1,4 +1,5 @@
 import { AuthenticatedUser, AuthTokens, SupportedLanguage } from '@payme/types';
+import { File } from 'expo-file-system';
 import { MerchantProfileSummary, useAuthStore } from '../store/authStore';
 
 const API_URL = (
@@ -275,14 +276,16 @@ export const paymentsApi = {
     });
   },
 
-  transcribeVoiceAudio(audioUri: string, preferredLanguage: SupportedLanguage) {
-    const form = new FormData();
-    form.append('audio', {
-      uri: audioUri,
-      name: 'voice-amount.m4a',
-      type: 'audio/mp4',
-    } as unknown as Blob);
-    form.append('preferredLanguage', preferredLanguage);
+  async transcribeVoiceAudio(audioUri: string, preferredLanguage: SupportedLanguage) {
+    const audioFile = new File(audioUri);
+    const audioBase64 = await audioFile.base64();
+    if (!audioBase64) {
+      throw new ApiClientError(
+        400,
+        'AUDIO_REQUIRED',
+        'Recorded audio clip was empty. Please speak closer to the microphone.',
+      );
+    }
 
     return request<{
       transcript: string;
@@ -294,7 +297,11 @@ export const paymentsApi = {
     }>('/payments/voice/transcribe', {
       method: 'POST',
       auth: true,
-      body: form,
+      body: JSON.stringify({
+        audioBase64,
+        mimeType: 'audio/mp4',
+        preferredLanguage,
+      }),
     });
   },
 

@@ -528,16 +528,26 @@ export class SpeechRecognitionService {
         playsInSilentMode: true,
       });
 
-      const recorder = new AudioModule.AudioRecorder({});
-      await recorder.prepareToRecordAsync({
-        ...RecordingPresets.HIGH_QUALITY,
+      const recorderOptions = {
+        ...RecordingPresets.LOW_QUALITY,
         isMeteringEnabled: true,
+      };
+      const recorder = new AudioModule.AudioRecorder({
+        extension: recorderOptions.extension,
+        sampleRate: recorderOptions.sampleRate,
+        numberOfChannels: recorderOptions.numberOfChannels,
+        bitRate: recorderOptions.bitRate,
+        isMeteringEnabled: true,
+        ...(Platform.OS === 'android' ? recorderOptions.android : recorderOptions.ios),
       });
+      await recorder.prepareToRecordAsync(recorderOptions);
       this.activeRecorder = recorder;
       recorder.record();
 
       let speechDetectedAt = 0;
       let lastLoudAt = 0;
+      let baselineLevel = -60;
+      let sampleCount = 0;
       const startedAt = Date.now();
 
       const submitAudio = async () => {
@@ -546,13 +556,15 @@ export class SpeechRecognitionService {
         this.audioFinalizeTrigger = null;
         this.clearTimers();
 
+        let statusUrl: string | null = null;
         try {
+          statusUrl = recorder.getStatus().url;
           await recorder.stop();
         } catch {
           // Ignore stop race
         }
 
-        const uri = recorder.uri;
+        const uri = recorder.uri ?? statusUrl;
         this.activeRecorder = null;
 
         try {
@@ -590,8 +602,16 @@ export class SpeechRecognitionService {
             amountPaise: result.amountPaise,
           });
         } catch (err) {
-          if (err instanceof ApiClientError && err.code === 'STT_PROVIDER_UNCONFIGURED') {
-            callbacks.onError('NOT_SUPPORTED', err.message);
+          if (
+            err instanceof ApiClientError &&
+            (err.code === 'STT_PROVIDER_UNCONFIGURED' || err.status === 404)
+          ) {
+            callbacks.onError(
+              'NOT_SUPPORTED',
+              err.status === 404
+                ? 'Voice transcription endpoint not yet deployed on Render backend. Push backend changes and set AI_PROVIDER_API_KEY, or tap quick amount tags / type amount.'
+                : err.message,
+            );
             return;
           }
           callbacks.onError(
@@ -616,12 +636,19 @@ export class SpeechRecognitionService {
 
         const elapsed = Date.now() - startedAt;
         const level = state.metering;
-        if (typeof level === 'number' && level > -34) {
-          if (!speechDetectedAt) {
-            speechDetectedAt = Date.now();
-            callbacks.onInterimResult?.('Listening...');
+        if (typeof level === 'number') {
+          sampleCount += 1;
+          if (sampleCount <= 3) {
+            baselineLevel = Math.min(-35, Math.max(baselineLevel, level));
           }
-          lastLoudAt = Date.now();
+          const speechThreshold = Math.max(-36, baselineLevel + 10);
+          if (level > speechThreshold) {
+            if (!speechDetectedAt) {
+              speechDetectedAt = Date.now();
+              callbacks.onInterimResult?.('Listening...');
+            }
+            lastLoudAt = Date.now();
+          }
         }
 
         if (speechDetectedAt && Date.now() - lastLoudAt >= SILENCE_AFTER_SPEECH_MS && elapsed >= 900) {

@@ -344,25 +344,6 @@ export default function HomeVoiceScreen() {
               ) : null}
               {speechNotice ? <Text style={styles.noticeText}>{speechNotice}</Text> : null}
 
-              {showManualFallback ? (
-                <>
-                  <View style={styles.phraseRow}>
-                    <TextInput
-                      style={styles.phraseInput}
-                      value={manualPhrase}
-                      onChangeText={setManualPhrase}
-                      placeholder='e.g. "150" or "दीडशे रुपये"'
-                    />
-                    <Pressable
-                      style={styles.parseBtn}
-                      onPress={() => handleManualOrSamplePhrase(manualPhrase)}
-                    >
-                      <Text style={styles.parseBtnText}>Go</Text>
-                    </Pressable>
-                  </View>
-                </>
-              ) : null}
-
               <Pressable
                 onPress={() => {
                   speechRecognitionService.stopListening();
@@ -381,6 +362,26 @@ export default function HomeVoiceScreen() {
               </Text>
             </>
           )}
+
+          {showManualFallback ? (
+            <View style={styles.listeningBox}>
+              {speechNotice ? <Text style={styles.noticeText}>{speechNotice}</Text> : null}
+              <View style={styles.phraseRow}>
+                <TextInput
+                  style={styles.phraseInput}
+                  value={manualPhrase}
+                  onChangeText={setManualPhrase}
+                  placeholder='Enter amount e.g. "150" or "दीडशे रुपये"'
+                />
+                <Pressable
+                  style={styles.parseBtn}
+                  onPress={() => handleManualOrSamplePhrase(manualPhrase)}
+                >
+                  <Text style={styles.parseBtnText}>Go</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
 
           {/* Always-visible customizable Quick Amount tags right below Voice Mic */}
           <View style={styles.quickSection}>

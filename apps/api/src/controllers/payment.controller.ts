@@ -69,18 +69,39 @@ export async function transcribeVoiceAudioController(
 ) {
   try {
     const file = (req as Request & { file?: Express.Multer.File }).file;
-    if (!file || !file.buffer || file.buffer.length === 0) {
-      throw new AppError(400, 'AUDIO_REQUIRED', 'Audio recording file is required.');
+    const body = (req.body ?? {}) as {
+      audioBase64?: string;
+      mimeType?: string;
+      preferredLanguage?: string;
+    };
+
+    let buffer: Buffer | null = file?.buffer ?? null;
+    let mimeType = file?.mimetype || body.mimeType || 'audio/mp4';
+    const filename = file?.originalname || 'voice.m4a';
+
+    if ((!buffer || buffer.length === 0) && typeof body.audioBase64 === 'string') {
+      const cleaned = body.audioBase64.replace(/^data:[^;]+;base64,/, '').trim();
+      if (cleaned) {
+        buffer = Buffer.from(cleaned, 'base64');
+      }
     }
 
-    const rawLang = typeof req.body?.preferredLanguage === 'string' ? req.body.preferredLanguage : undefined;
+    if (!buffer || buffer.length === 0) {
+      throw new AppError(400, 'AUDIO_REQUIRED', 'Audio recording is required.');
+    }
+
+    if (buffer.length > 5 * 1024 * 1024) {
+      throw new AppError(413, 'AUDIO_TOO_LARGE', 'Audio recording exceeds 5MB limit.');
+    }
+
+    const rawLang = typeof body.preferredLanguage === 'string' ? body.preferredLanguage : undefined;
     const preferredLanguage =
       rawLang === 'EN' || rawLang === 'HI' || rawLang === 'MR' ? rawLang : 'EN';
 
     const result = await transcribeAndParseVoiceAudio({
-      buffer: file.buffer,
-      filename: file.originalname || 'voice.m4a',
-      mimeType: file.mimetype || 'audio/mp4',
+      buffer,
+      filename,
+      mimeType,
       preferredLanguage,
     });
 
