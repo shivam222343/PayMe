@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import QRCode from 'qrcode';
-import { generateOrderReference, paiseToInrDecimalString } from '@payme/shared';
+import { generateOrderReference, formatInrDisplay, paiseToInrDecimalString } from '@payme/shared';
 import { SOCKET_EVENTS, SupportedLanguage } from '@payme/types';
 import { prisma } from '../config/prisma';
 import { getPaymentProvider } from '../integrations/payment';
@@ -304,4 +304,116 @@ export async function cancelMerchantPaymentOrder(
   });
 
   return cancelled;
+}
+
+export async function confirmManualMerchantPaymentOrder(
+  merchantId: string,
+  userId: string,
+  orderId: string,
+) {
+  const existing = await prisma.paymentOrder.findFirst({
+    where: { id: orderId, merchantId },
+  });
+
+  if (!existing) {
+    throw new AppError(404, 'PAYMENT_ORDER_NOT_FOUND', 'Payment order not found');
+  }
+
+  if (existing.status === 'SUCCESS') {
+    return {
+      order: await formatOrderResponse(existing),
+      alreadyConfirmed: true,
+      transactionId: null as string | null,
+    };
+  }
+
+  if (
+    existing.status === 'CANCELLED' ||
+    existing.status === 'FAILED' ||
+    existing.status === 'REFUNDED'
+  ) {
+    throw new AppError(
+      409,
+      'INVALID_STATE_TRANSITION',
+      `Cannot confirm order in ${existing.status} state`,
+    );
+  }
+
+  const manualTxnRef = `MANUAL_${existing.orderReference}`;
+
+  const result = await prisma.$transaction(async (tx) => {
+    const updatedOrder = await tx.paymentOrder.update({
+      where: { id: existing.id },
+      data: { status: 'SUCCESS' },
+    });
+
+    const existingTxn = await tx.transaction.findUnique({
+      where: { providerTransactionReference: manualTxnRef },
+    });
+
+    const transaction =
+      existingTxn ??
+      (await tx.transaction.create({
+        data: {
+          paymentOrderId: existing.id,
+          merchantId: existing.merchantId,
+          provider: 'merchant_manual_confirmed',
+          providerTransactionReference: manualTxnRef,
+          amountPaise: existing.amountPaise,
+          paymentMethod: 'UPI',
+          status: 'SUCCESS',
+          paidAt: new Date(),
+        },
+      }));
+
+    const notification = await tx.merchantNotification.create({
+      data: {
+        merchantId: existing.merchantId,
+        title: `Payment Received: ${formatInrDisplay(existing.amountPaise)}`,
+        message: `Confirmed by merchant after viewing customer payment for ${existing.orderReference}.`,
+        notificationType: 'PAYMENT_SUCCESS',
+      },
+    });
+
+    await tx.auditLog.create({
+      data: {
+        userId,
+        merchantId: existing.merchantId,
+        action: 'PAYMENT_MANUALLY_CONFIRMED',
+        entityType: 'Transaction',
+        entityId: transaction.id,
+        metadata: {
+          orderId: existing.id,
+          orderReference: existing.orderReference,
+          provider: 'merchant_manual_confirmed',
+          providerTransactionReference: manualTxnRef,
+          amountPaise: existing.amountPaise,
+        },
+      },
+    });
+
+    return { updatedOrder, transaction, notification };
+  });
+
+  await deleteEphemeralValue(`payment:session:${existing.id}`);
+
+  const io = getSocketServer();
+  const room = `merchant:${existing.merchantId}`;
+  io?.to(room).emit(SOCKET_EVENTS.PAYMENT_SUCCESS, {
+    orderId: existing.id,
+    orderReference: existing.orderReference,
+    transactionId: result.transaction.id,
+    amountPaise: existing.amountPaise,
+    providerTransactionReference: manualTxnRef,
+  });
+  io?.to(room).emit(SOCKET_EVENTS.DASHBOARD_UPDATED, {
+    merchantId: existing.merchantId,
+  });
+  io?.to(room).emit(SOCKET_EVENTS.NOTIFICATION_NEW, result.notification);
+
+  return {
+    order: await formatOrderResponse(result.updatedOrder),
+    alreadyConfirmed: false,
+    transactionId: result.transaction.id,
+  };
 }

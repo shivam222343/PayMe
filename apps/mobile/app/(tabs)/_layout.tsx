@@ -11,7 +11,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.colors.primary,
+        tabBarActiveTintColor: theme.colors.orange,
         tabBarInactiveTintColor: theme.colors.textSecondary,
         tabBarStyle: {
           backgroundColor: theme.colors.surface,
@@ -31,8 +31,12 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Accept Pay',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="mic" size={size} color={typeof color === 'string' ? color : theme.colors.primary} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name="mic"
+              size={size}
+              color={focused ? theme.colors.orange : typeof color === 'string' ? color : theme.colors.textSecondary}
+            />
           ),
         }}
       />
@@ -40,8 +44,12 @@ export default function TabsLayout() {
         name="history"
         options={{
           title: 'History',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="receipt-outline" size={size} color={typeof color === 'string' ? color : theme.colors.primary} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name="receipt-outline"
+              size={size}
+              color={focused ? theme.colors.orange : typeof color === 'string' ? color : theme.colors.textSecondary}
+            />
           ),
         }}
       />
@@ -49,8 +57,12 @@ export default function TabsLayout() {
         name="finance"
         options={{
           title: 'Finance',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="bar-chart-outline" size={size} color={typeof color === 'string' ? color : theme.colors.primary} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name="bar-chart-outline"
+              size={size}
+              color={focused ? theme.colors.orange : typeof color === 'string' ? color : theme.colors.textSecondary}
+            />
           ),
         }}
       />
@@ -58,8 +70,12 @@ export default function TabsLayout() {
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="settings-outline" size={size} color={typeof color === 'string' ? color : theme.colors.primary} />
+          tabBarIcon: ({ color, focused, size }) => (
+            <Ionicons
+              name="settings-outline"
+              size={size}
+              color={focused ? theme.colors.orange : typeof color === 'string' ? color : theme.colors.textSecondary}
+            />
           ),
         }}
       />

@@ -59,6 +59,7 @@ export default function QrPaymentScreen() {
   const [largeQr, setLargeQr] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(300);
   const [cancelling, setCancelling] = useState(false);
+  const [confirmingManual, setConfirmingManual] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [verifiedTxnRef, setVerifiedTxnRef] = useState<string | null>(null);
@@ -213,6 +214,24 @@ export default function QrPaymentScreen() {
       setError(err instanceof ApiClientError ? err.message : 'Unable to cancel payment request.');
     } finally {
       setCancelling(false);
+    }
+  };
+
+  const handleManualConfirmDone = async () => {
+    if (!order) return;
+    setConfirmingManual(true);
+    try {
+      const updated = await paymentsApi.confirmManualOrder(order.id);
+      setOrder((prev) => (prev ? { ...prev, status: updated.status } : updated));
+      setVerifiedTxnRef(`MANUAL_${order.orderReference}`);
+      void queryClient.invalidateQueries({ queryKey: ['recent-payment-orders'] });
+      void queryClient.invalidateQueries({ queryKey: ['payment-summary'] });
+      void queryClient.invalidateQueries({ queryKey: ['transactions-history'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Unable to confirm payment.');
+    } finally {
+      setConfirmingManual(false);
     }
   };
 
@@ -427,6 +446,26 @@ export default function QrPaymentScreen() {
             </View>
 
             <View style={styles.actions}>
+              {isOpen || activeStatus === 'EXPIRED' ? (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.doneBtn,
+                    confirmingManual && styles.shareBtnDisabled,
+                    pressed && styles.doneBtnPressed,
+                  ]}
+                  disabled={confirmingManual || cancelling}
+                  onPress={() => void handleManualConfirmDone()}
+                >
+                  {confirmingManual ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons name="checkmark-circle-outline" size={20} color="#FFFFFF" />
+                      <Text style={styles.doneBtnText}>Done — Payment Received</Text>
+                    </>
+                  )}
+                </Pressable>
+              ) : null}
               {activeStatus === 'EXPIRED' ? (
                 <PrimaryButton title="Regenerate QR" onPress={handleRegenerate} />
               ) : null}
@@ -580,4 +619,22 @@ const styles = StyleSheet.create({
   },
   noticeText: { fontSize: 12, color: theme.colors.textPrimary, textAlign: 'center', lineHeight: 17 },
   actions: { width: '100%', gap: 10 },
+  doneBtn: {
+    minHeight: 54,
+    borderRadius: theme.radius.md,
+    backgroundColor: '#1E9E49',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: theme.spacing.lg,
+  },
+  doneBtnPressed: {
+    opacity: 0.88,
+  },
+  doneBtnText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
 });

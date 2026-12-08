@@ -30,6 +30,7 @@ import { ApiClientError, notificationsApi, paymentsApi } from '../../services/ap
 import {
   DEFAULT_QUICK_AMOUNTS,
   loadMerchantQuickAmounts,
+  recordQuickAmountUsage,
   saveMerchantQuickAmounts,
 } from '../../services/quickAmounts';
 import { useAuthStore } from '../../store/authStore';
@@ -210,6 +211,9 @@ export default function HomeVoiceScreen() {
       setErrorMessage(normalized.errorMessage ?? 'Invalid quick amount.');
       return;
     }
+    void recordQuickAmountUsage(merchant?.id, rupeeAmount, quickAmounts).then((reordered) => {
+      setQuickAmounts(reordered);
+    });
     navigateInstantToQr(normalized.amountPaise, `${rupeeAmount}`, lang);
   };
 

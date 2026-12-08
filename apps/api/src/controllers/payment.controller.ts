@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { normalizeAmountToInr, parseVoiceAmount } from '@payme/shared';
 import {
   cancelMerchantPaymentOrder,
+  confirmManualMerchantPaymentOrder,
   createMerchantPaymentOrder,
   getMerchantPaymentOrderById,
   listMerchantPaymentOrders,
@@ -178,6 +179,30 @@ export async function cancelPaymentOrderController(
       String(req.params.id),
     );
     res.json({ success: true, data: cancelled });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function confirmManualPaymentOrderController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const merchantId = req.auth!.merchantId!;
+    const userId = req.auth!.userId;
+    const result = await confirmManualMerchantPaymentOrder(
+      merchantId,
+      userId,
+      String(req.params.id),
+    );
+    res.json({
+      success: true,
+      data: result.order,
+      transactionId: result.transactionId,
+      alreadyConfirmed: result.alreadyConfirmed,
+    });
   } catch (err) {
     next(err);
   }

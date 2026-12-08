@@ -11,6 +11,7 @@ import {
 } from '@payme/validation';
 import {
   cancelPaymentOrderController,
+  confirmManualPaymentOrderController,
   createPaymentOrderController,
   getPaymentOrderController,
   getPaymentSummaryController,
@@ -51,6 +52,7 @@ paymentRouter.post('/orders', validateBody(createPaymentOrderSchema), createPaym
 paymentRouter.get('/orders', validateQuery(paginationQuerySchema), listPaymentOrdersController);
 paymentRouter.get('/orders/:id', getPaymentOrderController);
 paymentRouter.post('/:id/cancel', cancelPaymentOrderController);
+paymentRouter.post('/:id/confirm-manual', confirmManualPaymentOrderController);
 
 paymentRouter.get('/transactions', validateQuery(transactionFilterQuerySchema), listTransactionsController);
 paymentRouter.get('/transactions/:id', getTransactionByIdController);

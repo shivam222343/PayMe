@@ -349,6 +349,13 @@ export const paymentsApi = {
     });
   },
 
+  confirmManualOrder(id: string) {
+    return request<PaymentOrderDto>(`/payments/${id}/confirm-manual`, {
+      method: 'POST',
+      auth: true,
+    });
+  },
+
   getSummary() {
     return request<PaymentSummaryDto>('/payments/summary', { auth: true });
   },
