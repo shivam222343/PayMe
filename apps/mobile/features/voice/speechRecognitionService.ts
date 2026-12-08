@@ -90,7 +90,13 @@ function getWebSpeechConstructor(): (new () => BrowserSpeechRecognition) | null 
 function getNativeSpeechModule(): ExpoSpeechRecognitionModuleType | null {
   if (Platform.OS === 'web') return null;
   try {
-    return requireOptionalNativeModule<ExpoSpeechRecognitionModuleType>('ExpoSpeechRecognition');
+    const available = requireOptionalNativeModule<ExpoSpeechRecognitionModuleType>('ExpoSpeechRecognition');
+    if (!available) return null;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pkg = require('expo-speech-recognition') as {
+      ExpoSpeechRecognitionModule?: ExpoSpeechRecognitionModuleType;
+    };
+    return pkg.ExpoSpeechRecognitionModule ?? available;
   } catch {
     return null;
   }
@@ -136,6 +142,20 @@ export class SpeechRecognitionService {
       return 'NATIVE_SPEECH_ACTIVE';
     }
     return 'NATIVE_AUDIO_STT_ACTIVE';
+  }
+
+  public getEngineHint(): string {
+    const cap = this.getCapability();
+    if (cap === 'NATIVE_SPEECH_ACTIVE') {
+      const mod = getNativeSpeechModule();
+      const onDevice = mod?.supportsOnDeviceRecognition?.() ?? false;
+      return onDevice ? 'On-Device Android SpeechRecognizer' : 'Android SpeechRecognizer';
+    }
+    if (cap === 'WEB_SPEECH_ACTIVE') return 'Live Browser Speech';
+    if (cap === 'NATIVE_AUDIO_STT_ACTIVE') {
+      return 'Expo Go Audio (build APK/Dev Client for Android SpeechRecognizer)';
+    }
+    return 'Quick Tags & Manual Entry';
   }
 
   public async requestMicrophonePermission(): Promise<boolean> {
@@ -245,6 +265,7 @@ export class SpeechRecognitionService {
     let emitted = false;
     let latestValid: NumberDetectedPayload | null = null;
     let activeAttempt = 0;
+    let tryOnDevice = Boolean(nativeSpeech.supportsOnDeviceRecognition?.());
 
     const cleanup = () => {
       this.clearTimers();
@@ -272,13 +293,21 @@ export class SpeechRecognitionService {
           interimResults: true,
           maxAlternatives: 5,
           continuous: false,
+          addsPunctuation: false,
+          requiresOnDeviceRecognition: tryOnDevice,
+          androidAudioFocus: true,
           contextualStrings: CONTEXTUAL_NUMBER_HINTS,
           androidIntentOptions: {
-            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 550,
-            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 400,
+            EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS: 1500,
+            EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS: 900,
           },
         });
       } catch (err) {
+        if (tryOnDevice) {
+          tryOnDevice = false;
+          beginAttempt();
+          return;
+        }
         cleanup();
         callbacks.onError('UNKNOWN', (err as Error).message || 'Unable to start speech recognition.');
       }
@@ -326,6 +355,19 @@ export class SpeechRecognitionService {
       nativeSpeech.addListener('error', (event) => {
         if (emitted || this.stoppedManually) return;
         if (event.error === 'aborted') return;
+
+        // If strict on-device model is not downloaded for this locale, seamlessly fall back to Android SpeechRecognizer service
+        if (
+          tryOnDevice &&
+          (event.error === 'language-not-supported' ||
+            event.error === 'service-not-allowed' ||
+            event.error === 'unknown' ||
+            event.error === 'client')
+        ) {
+          tryOnDevice = false;
+          beginAttempt();
+          return;
+        }
 
         if (event.error === 'no-speech' || event.error === 'speech-timeout') {
           if (latestValid) {

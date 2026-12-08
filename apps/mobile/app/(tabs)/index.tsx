@@ -358,7 +358,7 @@ export default function HomeVoiceScreen() {
             <>
               <Text style={styles.micHeading}>{copy.tapToSpeak}</Text>
               <Text style={styles.micSubtext}>
-                Numbers only · Instant QR on new screen ({lang})
+                Numbers only · {speechRecognitionService.getEngineHint()} ({lang})
               </Text>
             </>
           )}

@@ -50,7 +50,18 @@
       "expo-notifications",
       "expo-audio",
       "expo-sharing",
-      "expo-speech-recognition"
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "PayMe uses the microphone so you can speak payment amounts hands-free.",
+          "speechRecognitionPermission": "PayMe uses on-device speech recognition to detect payment amounts.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox",
+            "com.google.android.as",
+            "com.google.android.tts"
+          ]
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
