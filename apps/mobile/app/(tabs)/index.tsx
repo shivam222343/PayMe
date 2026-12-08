@@ -214,7 +214,7 @@ export default function HomeVoiceScreen() {
       <View style={styles.topBar}>
         <PayMeLogo light compact />
         <Pressable
-          onPress={() => router.push('/notifications/index')}
+          onPress={() => router.push('/notifications')}
           style={styles.bellButton}
           accessibilityLabel="Notifications"
         >

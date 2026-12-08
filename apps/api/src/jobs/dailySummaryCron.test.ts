@@ -99,5 +99,6 @@ test('Daily comparison cron creates today vs yesterday notification once per IST
   } finally {
     await prisma.user.deleteMany({ where: { phone } });
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    await prisma.$disconnect();
   }
 });

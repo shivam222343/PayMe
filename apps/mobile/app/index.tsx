@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
-import { Animated, Platform, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { theme } from '../constants/theme';
 import { authApi } from '../services/api';
 import { useAuthStore } from '../store/authStore';
+
+const SPLASH_LOGO = require('../assets/SplashLogo.png');
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -76,11 +78,9 @@ export default function SplashScreen() {
           { opacity: fadeAnim, transform: [{ scale: scaleAnim }] },
         ]}
       >
-        <View style={styles.logoBadge}>
-          <Text style={styles.logoSymbol}>₹</Text>
+        <View style={styles.logoCard}>
+          <Image source={SPLASH_LOGO} style={styles.splashLogo} resizeMode="contain" />
         </View>
-        <Text style={styles.brandName}>PayMe</Text>
-        <Text style={styles.tagline}>Speak. Generate. Get Paid.</Text>
       </Animated.View>
       <Text style={styles.footer}>Built for Indian Merchants · EN · हिं · मर</Text>
     </SafeAreaView>
@@ -100,30 +100,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
-  logoBadge: {
-    width: 84,
-    height: 84,
-    borderRadius: 24,
-    backgroundColor: theme.colors.accent,
+  logoCard: {
+    width: 240,
+    height: 240,
+    borderRadius: 32,
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 18,
   },
-  logoSymbol: {
-    fontSize: 42,
-    fontWeight: '800',
-    color: theme.colors.primary,
-  },
-  brandName: {
-    fontSize: 36,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    letterSpacing: -0.5,
-  },
-  tagline: {
-    fontSize: 15,
-    color: 'rgba(255,255,255,0.85)',
-    marginTop: 6,
+  splashLogo: {
+    width: '100%',
+    height: '100%',
   },
   footer: {
     fontSize: 12,

@@ -10,10 +10,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { theme } from '../../constants/theme';
-import { notificationsApi, NotificationItem } from '../../services/api';
-import { getMerchantSocket, SOCKET_EVENTS } from '../../services/socket';
-import { useAuthStore } from '../../store/authStore';
+import { theme } from '../constants/theme';
+import { notificationsApi, NotificationItem } from '../services/api';
+import { getMerchantSocket, SOCKET_EVENTS } from '../services/socket';
+import { useAuthStore } from '../store/authStore';
 
 export default function NotificationsScreen() {
   const insets = useSafeAreaInsets();

@@ -14,10 +14,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PrimaryButton } from '../../components/PrimaryButton';
-import { theme } from '../../constants/theme';
-import { ApiClientError, ExpenseDto, expensesApi } from '../../services/api';
-import { useAuthStore } from '../../store/authStore';
+import { PrimaryButton } from '../components/PrimaryButton';
+import { theme } from '../constants/theme';
+import { ApiClientError, ExpenseDto, expensesApi } from '../services/api';
+import { useAuthStore } from '../store/authStore';
 
 export default function ExpensesManagementScreen() {
   const insets = useSafeAreaInsets();

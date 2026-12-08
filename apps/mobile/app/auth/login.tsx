@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PayMeLogo } from '../../components/PayMeLogo';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { theme } from '../../constants/theme';
 import { ApiClientError, authApi } from '../../services/api';
@@ -80,6 +81,9 @@ export default function LoginScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={{ marginBottom: 16 }}>
+          <PayMeLogo compact />
+        </View>
         <Text style={styles.heading}>Welcome back</Text>
         <Text style={styles.subheading}>Sign in to accept payments and manage your shop.</Text>
 

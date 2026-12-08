@@ -31,20 +31,23 @@ export default function OnboardingScreen() {
   const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom', 'left', 'right']}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom, 20) + 8 },
-        ]}
-      >
-        <View style={styles.hero}>
-          <PayMeLogo />
-          <Text style={styles.headline}>Voice-first payments for busy shopkeepers.</Text>
-          <Text style={styles.subheadline}>
-            Built for Indian retail counters. Supports English, Hindi, and Marathi.
-          </Text>
-        </View>
+    <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
+      <View style={styles.topHeader}>
+        <PayMeLogo light />
+      </View>
+      <View style={styles.body}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 8 },
+          ]}
+        >
+          <View style={styles.hero}>
+            <Text style={styles.headline}>Voice-first payments for busy shopkeepers.</Text>
+            <Text style={styles.subheadline}>
+              Built for Indian retail counters. Supports English, Hindi, and Marathi.
+            </Text>
+          </View>
 
         <View style={styles.stepsList}>
           {STEPS.map((item) => (
@@ -71,13 +74,23 @@ export default function OnboardingScreen() {
             onPress={() => router.push('/auth/login')}
           />
         </View>
-      </ScrollView>
+        </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  safeTop: {
+    flex: 1,
+    backgroundColor: theme.colors.primary,
+  },
+  topHeader: {
+    backgroundColor: theme.colors.primary,
+    paddingHorizontal: theme.spacing.lg,
+    paddingVertical: theme.spacing.md,
+  },
+  body: {
     flex: 1,
     backgroundColor: theme.colors.background,
   },

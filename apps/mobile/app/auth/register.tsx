@@ -16,6 +16,7 @@ import {
 } from 'react-native';
 import { z } from 'zod';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PayMeLogo } from '../../components/PayMeLogo';
 import { PrimaryButton } from '../../components/PrimaryButton';
 import { LANGUAGE_LABELS } from '../../constants/i18n';
 import { theme } from '../../constants/theme';
@@ -77,6 +78,9 @@ export default function RegisterScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
+        <View style={{ marginBottom: 16 }}>
+          <PayMeLogo compact />
+        </View>
         <Text style={styles.heading}>Register your shop account</Text>
         <Text style={styles.subheading}>
           Verify your mobile number via OTP to start accepting voice UPI payments.

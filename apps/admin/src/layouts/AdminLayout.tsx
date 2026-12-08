@@ -1,6 +1,7 @@
 import { PropsWithChildren } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Activity, LayoutDashboard, ShieldCheck, Store, ArrowLeftRight } from 'lucide-react';
+import splashLogo from '../assets/SplashLogo.png';
 
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
@@ -16,10 +17,12 @@ export function AdminLayout({ children }: PropsWithChildren) {
     <div className="min-h-screen flex bg-payme-bg">
       <aside className="w-64 bg-payme-primary text-white flex flex-col">
         <div className="px-6 py-6 border-b border-white/10">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-lg bg-payme-accent flex items-center justify-center font-bold text-payme-primary">
-              P
-            </div>
+          <div className="flex items-center gap-3">
+            <img
+              src={splashLogo}
+              alt="PayMe"
+              className="w-11 h-11 rounded-xl bg-white object-contain p-0.5 shrink-0"
+            />
             <div>
               <h1 className="text-lg font-bold tracking-tight">PayMe</h1>
               <p className="text-xs text-white/70">Admin Console</p>

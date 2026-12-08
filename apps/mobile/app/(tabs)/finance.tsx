@@ -107,7 +107,7 @@ export default function FinanceTabScreen() {
     <SafeAreaView style={styles.safeTop} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Financial Management</Text>
-        <Pressable style={styles.expenseBtn} onPress={() => router.push('/expenses/index')}>
+        <Pressable style={styles.expenseBtn} onPress={() => router.push('/expenses')}>
           <Ionicons name="add-circle-outline" size={18} color={theme.colors.primary} />
           <Text style={styles.expenseBtnText}>Expenses</Text>
         </Pressable>
@@ -219,7 +219,7 @@ export default function FinanceTabScreen() {
             <View style={styles.card}>
               <View style={styles.cardHeaderRow}>
                 <Text style={styles.cardTitle}>Expense Breakdown</Text>
-                <Pressable onPress={() => router.push('/expenses/index')}>
+                <Pressable onPress={() => router.push('/expenses')}>
                   <Text style={styles.linkText}>Manage →</Text>
                 </Pressable>
               </View>

@@ -83,8 +83,8 @@ export default function RootLayout() {
           <Stack.Screen name="auth/verify-otp" options={{ title: 'Verify Mobile Number' }} />
           <Stack.Screen name="merchant-setup" options={{ title: 'Business & UPI Setup' }} />
           <Stack.Screen name="qr/[id]" options={{ title: 'Payment QR' }} />
-          <Stack.Screen name="expenses/index" options={{ title: 'Expense Management' }} />
-          <Stack.Screen name="notifications/index" options={{ title: 'Notifications' }} />
+          <Stack.Screen name="expenses" options={{ title: 'Expense Management' }} />
+          <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
       </QueryClientProvider>

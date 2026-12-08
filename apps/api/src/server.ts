@@ -15,7 +15,7 @@ async function bootstrap(): Promise<void> {
   await connectRedis();
   const stopDailyCron = startDailySummaryCron();
 
-  server.listen(env.API_PORT, () => {
+  server.listen(env.API_PORT, '0.0.0.0', () => {
     logger.info({ port: env.API_PORT, env: env.NODE_ENV }, 'PayMe API server listening');
   });
 

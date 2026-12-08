@@ -13,6 +13,7 @@
     "dev:mobile": "npm run start --workspace=@payme/mobile",
     "build:packages": "npm run build --workspace=@payme/types && npm run build --workspace=@payme/validation && npm run build --workspace=@payme/shared",
     "build:api": "npm run build --workspace=@payme/api",
+    "start:api": "npm run start --workspace=@payme/api",
     "build:admin": "npm run build --workspace=@payme/admin",
     "build": "npm run build:packages && npm run build:api && npm run build:admin",
     "test:api": "npm run test --workspace=@payme/api",
