@@ -99,6 +99,7 @@ export async function transcribeVoiceAudioController(
       rawLang === 'EN' || rawLang === 'HI' || rawLang === 'MR' ? rawLang : 'EN';
 
     const result = await transcribeAndParseVoiceAudio({
+      merchantId: req.auth?.merchantId ?? undefined,
       buffer,
       filename,
       mimeType,

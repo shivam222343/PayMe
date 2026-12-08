@@ -422,6 +422,92 @@ export async function getAuthenticatedProfile(userId: string) {
   };
 }
 
+export async function getAdminBootstrapStatus() {
+  const adminCount = await prisma.user.count({
+    where: { role: { in: ['ADMIN', 'SUPER_ADMIN'] } },
+  });
+  return { needsAdminSetup: adminCount === 0 };
+}
+
+export async function bootstrapSuperAdminUser(input: {
+  name: string;
+  phone: string;
+  email?: string;
+  password: string;
+}) {
+  const phone = normalizeIndianPhone(input.phone);
+  const email = input.email?.trim() ? input.email.trim().toLowerCase() : null;
+  const passwordHash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
+
+  const user = await prisma.$transaction(async (tx) => {
+    const existingAdminCount = await tx.user.count({
+      where: { role: { in: ['ADMIN', 'SUPER_ADMIN'] } },
+    });
+    if (existingAdminCount > 0) {
+      throw new AppError(
+        409,
+        'ADMIN_ALREADY_EXISTS',
+        'An admin account already exists. Please sign in instead.',
+      );
+    }
+
+    const existingContact = await tx.user.findFirst({
+      where: {
+        OR: [{ phone }, ...(email ? [{ email }] : [])],
+      },
+    });
+    if (existingContact) {
+      throw new AppError(
+        409,
+        'USER_ALREADY_EXISTS',
+        'Phone or email is already in use by another account.',
+      );
+    }
+
+    return tx.user.create({
+      data: {
+        name: input.name.trim(),
+        phone,
+        email,
+        passwordHash,
+        role: 'SUPER_ADMIN',
+        preferredLanguage: 'EN',
+        isVerified: true,
+      },
+    });
+  });
+
+  const tokens = await issueTokenPair({
+    id: user.id,
+    role: user.role,
+    merchantId: null,
+  });
+
+  await recordAuditLog({
+    userId: user.id,
+    action: 'ADMIN_BOOTSTRAP_CREATED',
+    entityType: 'User',
+    entityId: user.id,
+  });
+
+  return {
+    user: toAuthenticatedUser(user, null),
+    tokens,
+  };
+}
+
+export async function loginAdminUser(input: {
+  phone?: string;
+  email?: string;
+  password: string;
+}) {
+  const result = await loginUser(input);
+  if (result.user.role !== 'ADMIN' && result.user.role !== 'SUPER_ADMIN') {
+    throw new AppError(403, 'FORBIDDEN', 'Admin console access requires an ADMIN or SUPER_ADMIN role.');
+  }
+  return result;
+}
+
 function toAuthenticatedUser(
   user: {
     id: string;

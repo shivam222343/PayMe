@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './layouts/AdminLayout';
 import { OverviewPage } from './pages/OverviewPage';
+import { VoiceSettingsPage } from './pages/VoiceSettingsPage';
 
 const queryClient = new QueryClient();
 
@@ -24,6 +25,7 @@ export function App() {
         <AdminLayout>
           <Routes>
             <Route path="/" element={<OverviewPage />} />
+            <Route path="/voice-settings" element={<VoiceSettingsPage />} />
             <Route
               path="/merchants"
               element={<PlaceholderSection title="Merchant Management" phase="Phase 7" />}

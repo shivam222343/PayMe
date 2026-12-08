@@ -1,8 +1,10 @@
 import { SupportedLanguage } from '@payme/types';
 import { upiIdSchema } from '@payme/validation';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
+  Linking,
   Modal,
   Pressable,
   ScrollView,
@@ -27,12 +29,62 @@ export default function SettingsTabScreen() {
   const refreshToken = useAuthStore((s) => s.refreshToken);
   const setProfile = useAuthStore((s) => s.setProfile);
   const clearSession = useAuthStore((s) => s.clearSession);
+  const queryClient = useQueryClient();
 
   const [upiInput, setUpiInput] = useState(merchant?.activePaymentAccount?.upiId ?? '');
+  const [groqKeyInput, setGroqKeyInput] = useState('');
+  const [savingGroq, setSavingGroq] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [legalModal, setLegalModal] = useState<'privacy' | 'terms' | null>(null);
+
+  const voiceSettingsQuery = useQuery({
+    queryKey: ['merchant-voice-settings'],
+    queryFn: () => merchantApi.getVoiceSettings(),
+    enabled: Boolean(merchant),
+  });
+
+  const handleSaveGroqKey = async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    const trimmed = groqKeyInput.trim();
+    if (trimmed.length < 10) {
+      setErrorMessage('Enter a valid Groq API key (e.g. gsk_...).');
+      return;
+    }
+
+    setSavingGroq(true);
+    try {
+      const updated = await merchantApi.setVoiceSettings(trimmed);
+      queryClient.setQueryData(['merchant-voice-settings'], updated);
+      setGroqKeyInput('');
+      setStatusMessage('Saved your account Groq API key for Android voice recognition.');
+    } catch (err) {
+      setErrorMessage(err instanceof ApiClientError ? err.message : 'Unable to save Groq API key.');
+    } finally {
+      setSavingGroq(false);
+    }
+  };
+
+  const handleClearGroqKey = async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setSavingGroq(true);
+    try {
+      const updated = await merchantApi.clearVoiceSettings();
+      queryClient.setQueryData(['merchant-voice-settings'], updated);
+      setStatusMessage(
+        updated.adminKeyConfigured
+          ? 'Custom Groq key removed. Now using Admin default Groq API key on Android.'
+          : 'Custom Groq key removed.',
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof ApiClientError ? err.message : 'Unable to clear Groq API key.');
+    } finally {
+      setSavingGroq(false);
+    }
+  };
 
   const handleLanguageChange = async (lang: SupportedLanguage) => {
     setErrorMessage(null);
@@ -154,6 +206,53 @@ export default function SettingsTabScreen() {
         </View>
 
         <View style={styles.card}>
+          <Text style={styles.cardTitle}>Android Voice Speech (Groq API Key)</Text>
+          <Text style={styles.helperText}>
+            Optional for Android voice recognition. If not set, your account automatically uses the Admin-configured Groq key. Web browser speech stays unchanged.
+          </Text>
+          <Pressable
+            onPress={() => void Linking.openURL('https://console.groq.com/keys')}
+            style={styles.inlineLink}
+          >
+            <Text style={styles.inlineLinkText}>Get / Create Groq API Key →</Text>
+          </Pressable>
+          <View style={styles.groqStatusBadge}>
+            <Text style={styles.groqStatusText}>
+              {voiceSettingsQuery.isLoading
+                ? 'Checking voice key status...'
+                : voiceSettingsQuery.data?.effectiveSource === 'MERCHANT'
+                  ? `Active: Custom account key (${voiceSettingsQuery.data.maskedCustomKey})`
+                  : voiceSettingsQuery.data?.effectiveSource === 'ADMIN'
+                    ? 'Active: Using Admin Groq API key'
+                    : voiceSettingsQuery.data?.effectiveSource === 'ENV'
+                      ? 'Active: Using backend fallback key'
+                      : 'Not configured (ask Admin or set your Groq key below)'}
+            </Text>
+          </View>
+          <TextInput
+            style={styles.input}
+            value={groqKeyInput}
+            onChangeText={setGroqKeyInput}
+            placeholder="gsk_... (optional custom Groq key)"
+            autoCapitalize="none"
+            secureTextEntry
+          />
+          <PrimaryButton
+            title={voiceSettingsQuery.data?.hasCustomKey ? 'Update Account Groq Key' : 'Save Account Groq Key'}
+            loading={savingGroq}
+            onPress={() => void handleSaveGroqKey()}
+          />
+          {voiceSettingsQuery.data?.hasCustomKey ? (
+            <PrimaryButton
+              title="Use Admin Default (Clear)"
+              variant="secondary"
+              loading={savingGroq}
+              onPress={() => void handleClearGroqKey()}
+            />
+          ) : null}
+        </View>
+
+        <View style={styles.card}>
           <Text style={styles.cardTitle}>Security &amp; Legal</Text>
           <Pressable style={styles.menuRow} onPress={() => setLegalModal('privacy')}>
             <Text style={styles.menuText}>Privacy Policy</Text>
@@ -252,6 +351,15 @@ const styles = StyleSheet.create({
   },
   langText: { fontSize: 13, fontWeight: '600', color: theme.colors.textPrimary },
   langTextSelected: { color: '#FFFFFF' },
+  groqStatusBadge: {
+    backgroundColor: theme.colors.orangeSoft,
+    borderWidth: 1,
+    borderColor: theme.colors.orangeBorder,
+    borderRadius: theme.radius.md,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  groqStatusText: { fontSize: 12, fontWeight: '700', color: theme.colors.orangeDark },
   menuRow: {
     paddingVertical: 10,
     borderTopWidth: 1,

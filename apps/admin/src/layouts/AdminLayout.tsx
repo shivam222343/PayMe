@@ -1,10 +1,11 @@
 import { PropsWithChildren } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Activity, LayoutDashboard, ShieldCheck, Store, ArrowLeftRight } from 'lucide-react';
+import { Activity, LayoutDashboard, Mic, ShieldCheck, Store, ArrowLeftRight } from 'lucide-react';
 import splashLogo from '../assets/SplashLogo.png';
 
 const navItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/voice-settings', label: 'Android Voice (Groq)', icon: Mic },
   { to: '/merchants', label: 'Merchants', icon: Store },
   { to: '/transactions', label: 'Transactions', icon: ArrowLeftRight },
   { to: '/health', label: 'System Health', icon: Activity },

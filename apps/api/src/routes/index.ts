@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { adminRouter } from './admin.routes';
 import { analyticsRouter } from './analytics.routes';
 import { authRouter } from './auth.routes';
 import { expenseRouter } from './expense.routes';
@@ -11,6 +12,7 @@ import { webhookRouter } from './webhook.routes';
 export const apiV1Router = Router();
 
 apiV1Router.use('/health', healthRouter);
+apiV1Router.use('/admin', adminRouter);
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/merchants', merchantRouter);
 apiV1Router.use('/notifications', notificationRouter);

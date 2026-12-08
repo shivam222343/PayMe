@@ -2,13 +2,21 @@ import { normalizeAmountToInr, parseVoiceAmount } from '@payme/shared';
 import { SupportedLanguage } from '@payme/types';
 import { env } from '../config/env';
 import { AppError } from '../utils/AppError';
+import { resolveEffectiveAndroidSttKey } from './voiceSettings.service';
 
 interface SttProviderConfig {
   kind: 'gemini' | 'groq' | 'openai';
   apiKey: string;
 }
 
-function resolveSttConfig(): SttProviderConfig | null {
+function inferProviderFromKey(apiKey: string): SttProviderConfig['kind'] {
+  if (apiKey.startsWith('AIza')) return 'gemini';
+  if (apiKey.startsWith('gsk_')) return 'groq';
+  if (apiKey.startsWith('sk-')) return 'openai';
+  return 'groq';
+}
+
+function resolveEnvSttConfig(): SttProviderConfig | null {
   const apiKey = (
     env.AI_PROVIDER_API_KEY ||
     process.env.GEMINI_API_KEY ||
@@ -20,17 +28,10 @@ function resolveSttConfig(): SttProviderConfig | null {
   if (!apiKey) return null;
 
   const explicit = env.AI_PROVIDER.trim().toLowerCase();
-  if (explicit === 'gemini' || apiKey.startsWith('AIza')) {
-    return { kind: 'gemini', apiKey };
-  }
-  if (explicit === 'groq' || apiKey.startsWith('gsk_')) {
-    return { kind: 'groq', apiKey };
-  }
-  if (explicit === 'openai' || apiKey.startsWith('sk-')) {
-    return { kind: 'openai', apiKey };
-  }
-
-  return { kind: 'gemini', apiKey };
+  if (explicit === 'gemini') return { kind: 'gemini', apiKey };
+  if (explicit === 'groq') return { kind: 'groq', apiKey };
+  if (explicit === 'openai') return { kind: 'openai', apiKey };
+  return { kind: inferProviderFromKey(apiKey), apiKey };
 }
 
 async function transcribeWithGemini(
@@ -126,17 +127,22 @@ async function transcribeWithWhisperApi(
 }
 
 export async function transcribeAndParseVoiceAudio(params: {
+  merchantId?: string;
   buffer: Buffer;
   filename: string;
   mimeType: string;
   preferredLanguage?: SupportedLanguage;
 }) {
-  const config = resolveSttConfig();
+  const dbKey = await resolveEffectiveAndroidSttKey(params.merchantId);
+  const config: SttProviderConfig | null = dbKey
+    ? { kind: inferProviderFromKey(dbKey.apiKey), apiKey: dbKey.apiKey }
+    : resolveEnvSttConfig();
+
   if (!config) {
     throw new AppError(
       503,
       'STT_PROVIDER_UNCONFIGURED',
-      'Set AI_PROVIDER_API_KEY (Gemini or Groq Whisper key) on backend for Expo Go audio transcription, or use an Android EAS/custom build for on-device SpeechRecognizer.',
+      'No Groq API key configured for Android voice recognition. Set your own Groq key in Settings or ask Admin to configure one in the Admin Console.',
     );
   }
 

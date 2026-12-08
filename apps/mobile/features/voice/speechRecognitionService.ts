@@ -384,11 +384,14 @@ export class SpeechRecognitionService {
         }
 
         cleanup();
-        if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        if (event.error === 'not-allowed') {
           callbacks.onError('PERMISSION_DENIED', 'Microphone or speech recognition permission denied.');
           return;
         }
-        callbacks.onError('UNKNOWN', event.message || `Speech error: ${event.error}`);
+        // Fallback smoothly to backend Groq Whisper audio STT on Android devices without Google SpeechRecognizer
+        if (!emitted && !this.stoppedManually) {
+          void this.startExpoAudioTranscription(language, callbacks);
+        }
       }),
     );
 

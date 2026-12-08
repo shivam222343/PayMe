@@ -206,7 +206,34 @@ export const merchantApi = {
       body: JSON.stringify(input),
     });
   },
+
+  getVoiceSettings() {
+    return request<MerchantVoiceSettingsDto>('/merchants/voice-settings', { auth: true });
+  },
+
+  setVoiceSettings(apiKey: string) {
+    return request<MerchantVoiceSettingsDto>('/merchants/voice-settings', {
+      method: 'PUT',
+      auth: true,
+      body: JSON.stringify({ apiKey }),
+    });
+  },
+
+  clearVoiceSettings() {
+    return request<MerchantVoiceSettingsDto>('/merchants/voice-settings', {
+      method: 'DELETE',
+      auth: true,
+    });
+  },
 };
+
+export interface MerchantVoiceSettingsDto {
+  hasCustomKey: boolean;
+  maskedCustomKey: string | null;
+  adminKeyConfigured: boolean;
+  envFallbackConfigured: boolean;
+  effectiveSource: 'MERCHANT' | 'ADMIN' | 'ENV' | 'NONE';
+}
 
 export interface NotificationItem {
   id: string;

@@ -6,6 +6,11 @@ import {
   getMerchantProfile,
   updateMerchantProfile,
 } from '../services/merchant.service';
+import {
+  clearMerchantGroqApiKey,
+  getMerchantGroqSettings,
+  setMerchantGroqApiKey,
+} from '../services/voiceSettings.service';
 import { AppError } from '../utils/AppError';
 
 export async function createMerchantController(req: Request, res: Response, next: NextFunction) {
@@ -65,6 +70,58 @@ export async function configurePaymentAccountController(
       req.body,
     );
     res.status(201).json({ success: true, data: account });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getMerchantVoiceSettingsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.auth?.merchantId) {
+      throw new AppError(403, 'MERCHANT_PROFILE_REQUIRED', 'Merchant profile required');
+    }
+    const data = await getMerchantGroqSettings(req.auth.merchantId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function setMerchantVoiceSettingsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.auth?.merchantId) {
+      throw new AppError(403, 'MERCHANT_PROFILE_REQUIRED', 'Merchant profile required');
+    }
+    const data = await setMerchantGroqApiKey(
+      req.auth.userId,
+      req.auth.merchantId,
+      req.body.apiKey,
+    );
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function clearMerchantVoiceSettingsController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    if (!req.auth?.merchantId) {
+      throw new AppError(403, 'MERCHANT_PROFILE_REQUIRED', 'Merchant profile required');
+    }
+    const data = await clearMerchantGroqApiKey(req.auth.userId, req.auth.merchantId);
+    res.json({ success: true, data });
   } catch (err) {
     next(err);
   }
