@@ -32,7 +32,7 @@ export function RevenueExpenseChart({ points }: { points: ChartBarPoint[] }) {
           <Text style={styles.legendText}>Collections</Text>
         </View>
         <View style={styles.legendItem}>
-          <View style={[styles.dot, { backgroundColor: theme.colors.warning }]} />
+          <View style={[styles.dot, { backgroundColor: theme.colors.orange }]} />
           <Text style={styles.legendText}>Expenses</Text>
         </View>
       </View>
@@ -59,7 +59,7 @@ export function RevenueExpenseChart({ points }: { points: ChartBarPoint[] }) {
                 width={barWidth}
                 height={expH}
                 rx={3}
-                fill={theme.colors.warning}
+                fill={theme.colors.orange}
               />
               <SvgText
                 x={groupX}

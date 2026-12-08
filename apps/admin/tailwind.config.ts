@@ -7,14 +7,17 @@ export default {
       colors: {
         payme: {
           primary: '#123C2E',
-          secondary: '#1D5A43',
-          accent: '#35B779',
-          bg: '#F7F9F7',
+          secondary: '#1B5E3C',
+          accent: '#1E9E49',
+          orange: '#F97316',
+          orangeDark: '#EA580C',
+          orangeSoft: '#FFF3E8',
+          bg: '#F6FBF7',
           surface: '#FFFFFF',
           text: '#17231D',
-          muted: '#77837B',
+          muted: '#64746B',
           error: '#DC4545',
-          warning: '#E6A23C',
+          warning: '#F59E0B',
         },
       },
       fontFamily: {

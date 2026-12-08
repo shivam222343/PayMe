@@ -193,6 +193,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary,
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.orange,
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
   content: { padding: theme.spacing.lg, gap: 14, paddingBottom: 40 },
@@ -224,7 +226,7 @@ const styles = StyleSheet.create({
   rowText: { fontSize: 14, color: theme.colors.textSecondary },
   helperText: { fontSize: 13, color: theme.colors.textSecondary, lineHeight: 19 },
   inlineLink: { paddingTop: 4 },
-  inlineLinkText: { fontSize: 14, fontWeight: '600', color: theme.colors.secondary },
+  inlineLinkText: { fontSize: 14, fontWeight: '600', color: theme.colors.orangeDark },
   input: {
     backgroundColor: theme.colors.background,
     borderWidth: 1,

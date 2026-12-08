@@ -6,6 +6,7 @@ import {
   getMerchantPaymentOrderById,
   listMerchantPaymentOrders,
 } from '../services/paymentOrder.service';
+import { transcribeAndParseVoiceAudio } from '../services/speechTranscription.service';
 import {
   getMerchantPaymentSummary,
   getMerchantTransactionById,
@@ -55,6 +56,37 @@ export async function parseVoiceTranscriptController(
         confidence: parsed.confidence,
         normalizedTranscript: parsed.normalizedTranscript,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function transcribeVoiceAudioController(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
+  try {
+    const file = (req as Request & { file?: Express.Multer.File }).file;
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new AppError(400, 'AUDIO_REQUIRED', 'Audio recording file is required.');
+    }
+
+    const rawLang = typeof req.body?.preferredLanguage === 'string' ? req.body.preferredLanguage : undefined;
+    const preferredLanguage =
+      rawLang === 'EN' || rawLang === 'HI' || rawLang === 'MR' ? rawLang : 'EN';
+
+    const result = await transcribeAndParseVoiceAudio({
+      buffer: file.buffer,
+      filename: file.originalname || 'voice.m4a',
+      mimeType: file.mimetype || 'audio/mp4',
+      preferredLanguage,
+    });
+
+    res.json({
+      success: true,
+      data: result,
     });
   } catch (err) {
     next(err);

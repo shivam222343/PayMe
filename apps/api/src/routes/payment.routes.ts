@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import {
   cashPaymentSchema,
@@ -19,9 +20,15 @@ import {
   parseVoiceTranscriptController,
   recordCashPaymentController,
   refundTransactionController,
+  transcribeVoiceAudioController,
 } from '../controllers/payment.controller';
 import { authenticate, requireMerchant } from '../middleware/auth';
 import { validateBody, validateQuery } from '../middleware/validate';
+
+const voiceUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
 
 export const paymentRouter = Router();
 
@@ -37,6 +44,8 @@ paymentRouter.post(
   ),
   parseVoiceTranscriptController,
 );
+
+paymentRouter.post('/voice/transcribe', voiceUpload.single('audio'), transcribeVoiceAudioController);
 
 paymentRouter.post('/orders', validateBody(createPaymentOrderSchema), createPaymentOrderController);
 paymentRouter.get('/orders', validateQuery(paginationQuerySchema), listPaymentOrdersController);

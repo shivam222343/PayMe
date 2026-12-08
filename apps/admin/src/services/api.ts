@@ -1,4 +1,6 @@
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api/v1';
+const API_URL = (
+  import.meta.env.VITE_API_URL || 'https://payme-gd0r.onrender.com/api/v1'
+).replace(/\/+$/, '');
 
 export interface SystemHealthResponse {
   success: boolean;

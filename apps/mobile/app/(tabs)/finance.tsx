@@ -108,7 +108,7 @@ export default function FinanceTabScreen() {
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Financial Management</Text>
         <Pressable style={styles.expenseBtn} onPress={() => router.push('/expenses')}>
-          <Ionicons name="add-circle-outline" size={18} color={theme.colors.primary} />
+          <Ionicons name="add-circle-outline" size={18} color="#FFFFFF" />
           <Text style={styles.expenseBtnText}>Expenses</Text>
         </Pressable>
       </View>
@@ -281,18 +281,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.orange,
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
   expenseBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: theme.colors.accent,
+    backgroundColor: theme.colors.orange,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: theme.radius.full,
   },
-  expenseBtnText: { fontSize: 13, fontWeight: '700', color: theme.colors.primary },
+  expenseBtnText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
   content: { padding: theme.spacing.lg, gap: 14, paddingBottom: 36 },
   rangeRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   rangeChip: {

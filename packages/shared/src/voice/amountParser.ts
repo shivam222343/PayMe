@@ -297,18 +297,27 @@ const UNIT_WORDS: Record<string, number> = {
   ainshi: 80,
   nabbe: 90,
   navvad: 90,
+  sau: 100,
+  ekso: 100,
+  eksau: 100,
   shambhar: 100,
   didshe: 150,
   adichshe: 250,
   donshe: 200,
+  dosau: 200,
   teenshe: 300,
+  teensau: 300,
   charshe: 400,
+  charsau: 400,
   pachshe: 500,
+  panchsau: 500,
+  paanchsau: 500,
 };
 
 const SCALES: Record<string, number> = {
   hundred: 100,
   'सौ': 100,
+  'सो': 100,
   'शे': 100,
   sau: 100,
   thousand: 1000,
@@ -458,7 +467,12 @@ function parseWordAndMixedTokensToPaise(tokens: string[]): number | null {
 
     const unitVal = UNIT_WORDS[token];
     if (unitVal !== undefined) {
-      current += unitVal;
+      // Indian English pattern: "one fifty" -> 150, "two twenty" -> 220
+      if (current >= 1 && current <= 9 && unitVal >= 10 && unitVal < 100) {
+        current = current * 100 + unitVal;
+      } else {
+        current += unitVal;
+      }
       matchedAny = true;
       i += 1;
       continue;
@@ -505,7 +519,14 @@ export function parseVoiceAmount(
     };
   }
 
-  const normalized = normalizeDevanagariDigits(trimmed).toLowerCase();
+  const normalized = normalizeDevanagariDigits(trimmed)
+    .toLowerCase()
+    .replace(/\ba\.t\.?\b/g, 'eighty')
+    .replace(/^(?:to|too)\b(?=\s*(?:rupees?|rs\.?)?$)/g, 'two')
+    .replace(/^for\b(?=\s*(?:rupees?|rs\.?)?$)/g, 'four')
+    .replace(/^then\b(?=\s*(?:rupees?|rs\.?)?$)/g, 'ten')
+    .replace(/\bwon\b(?=\s*(?:rupees?|rs\.?|hundred|thousand)?$)/g, 'one')
+    .replace(/\brupiye\b/g, 'rupees');
 
   // Reject explicit negative cues
   if (/(^|\s)(-\s*\d+|minus|negative|माइनस|उणे)(\s|$)/.test(normalized)) {

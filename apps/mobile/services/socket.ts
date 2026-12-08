@@ -1,7 +1,9 @@
 import { io, Socket } from 'socket.io-client';
 import { SOCKET_EVENTS } from '@payme/types';
 
-const SOCKET_URL = process.env.EXPO_PUBLIC_SOCKET_URL || 'http://localhost:4000';
+const SOCKET_URL = (
+  process.env.EXPO_PUBLIC_SOCKET_URL || 'https://payme-gd0r.onrender.com'
+).replace(/\/+$/, '');
 
 let socketInstance: Socket | null = null;
 

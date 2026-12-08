@@ -10,6 +10,11 @@ test('parses English spoken amounts', () => {
   assert.equal(parseVoiceAmount('2 thousand').amountPaise, 200000);
   assert.equal(parseVoiceAmount('1 hundred 50').amountPaise, 15000);
   assert.equal(parseVoiceAmount('bhaiya 150 dena please').amountPaise, 15000);
+  assert.equal(parseVoiceAmount('one fifty').amountPaise, 15000);
+  assert.equal(parseVoiceAmount('two fifty rupees').amountPaise, 25000);
+  assert.equal(parseVoiceAmount('a.t. rupees').amountPaise, 8000);
+  assert.equal(parseVoiceAmount('pachas rupees').amountPaise, 5000);
+  assert.equal(parseVoiceAmount('दो सो पचास रुपये').amountPaise, 25000);
 });
 
 test('parses Hindi spoken amounts including fractions and Devanagari digits', () => {

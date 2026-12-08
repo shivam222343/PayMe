@@ -15,9 +15,14 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PaymentSuccessTick } from '../../components/PaymentSuccessTick';
 import { PrimaryButton } from '../../components/PrimaryButton';
-import { UpiQrCard } from '../../components/UpiQrCard';
+import { UpiQrCard, UpiQrCardHandle } from '../../components/UpiQrCard';
 import { theme } from '../../constants/theme';
 import { ApiClientError, PaymentOrderDto, paymentsApi } from '../../services/api';
+import {
+  shareOnWhatsApp,
+  shareQrMessageOnly,
+  shareQrWithImageAndExpiry,
+} from '../../services/qrShare';
 import { getMerchantSocket, SOCKET_EVENTS } from '../../services/socket';
 import { announcePaymentSuccess } from '../../services/voiceFeedback';
 import { useAuthStore } from '../../store/authStore';
@@ -54,8 +59,11 @@ export default function QrPaymentScreen() {
   const [largeQr, setLargeQr] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(300);
   const [cancelling, setCancelling] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
   const [verifiedTxnRef, setVerifiedTxnRef] = useState<string | null>(null);
   const announcedOrderIdRef = useRef<string | null>(null);
+  const qrCardRef = useRef<UpiQrCardHandle>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -123,14 +131,6 @@ export default function QrPaymentScreen() {
   }, [orderId, params.idempotencyKey]);
 
   // Listen for authoritative Socket.IO payment updates + resilient status poll
-  // Play success chime + announce amount in merchant's preferred language when verified
-  useEffect(() => {
-    if (!order || order.status !== 'SUCCESS') return;
-    if (announcedOrderIdRef.current === order.id) return;
-    announcedOrderIdRef.current = order.id;
-    void announcePaymentSuccess(order.amountPaise, user?.preferredLanguage ?? 'EN');
-  }, [order, user?.preferredLanguage]);
-
   useEffect(() => {
     if (!order) return;
     const isOpenOrder =
@@ -231,6 +231,66 @@ export default function QrPaymentScreen() {
     });
   };
 
+  const buildSharePayload = () => {
+    if (!order) return null;
+    return {
+      businessName: merchant?.businessName ?? 'PayMe Merchant',
+      amountFormatted: formatInrDisplay(order.amountPaise),
+      upiId: merchant?.activePaymentAccount?.upiId ?? null,
+      orderReference: order.orderReference,
+      expiresAt: order.expiresAt,
+      secondsLeft,
+      upiUri: order.upiUri,
+    };
+  };
+
+  const handleShareQr = async () => {
+    const payload = buildSharePayload();
+    if (!payload) return;
+    setSharing(true);
+    setShareNotice(null);
+    try {
+      const notice = await shareQrWithImageAndExpiry(
+        payload,
+        () => qrCardRef.current?.toPngBase64() ?? Promise.resolve(null),
+      );
+      setShareNotice(notice);
+    } catch (err) {
+      setShareNotice(err instanceof Error ? err.message : 'Unable to share QR code.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleShareMessage = async () => {
+    const payload = buildSharePayload();
+    if (!payload) return;
+    setSharing(true);
+    setShareNotice(null);
+    try {
+      const notice = await shareQrMessageOnly(payload);
+      setShareNotice(notice);
+    } catch (err) {
+      setShareNotice(err instanceof Error ? err.message : 'Unable to share payment message.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    const payload = buildSharePayload();
+    if (!payload) return;
+    setSharing(true);
+    setShareNotice(null);
+    try {
+      await shareOnWhatsApp(payload);
+    } catch (err) {
+      setShareNotice(err instanceof Error ? err.message : 'Unable to open WhatsApp.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
   const displayPaise = order?.amountPaise ?? initialAmountPaise;
   const activeStatus = order?.status ?? 'CREATING';
   const isOpen = activeStatus === 'PENDING' || activeStatus === 'CREATED';
@@ -304,7 +364,7 @@ export default function QrPaymentScreen() {
               ) : null}
             </View>
 
-            <UpiQrCard value={order.upiUri} size={largeQr ? 300 : 220} />
+            <UpiQrCard ref={qrCardRef} value={order.upiUri} size={largeQr ? 300 : 220} />
 
             <Pressable style={styles.zoomBtn} onPress={() => setLargeQr((v) => !v)}>
               <Ionicons
@@ -316,6 +376,38 @@ export default function QrPaymentScreen() {
                 {largeQr ? 'Standard QR Size' : 'Increase QR Size'}
               </Text>
             </Pressable>
+
+            {isOpen && secondsLeft > 0 ? (
+              <>
+                <View style={styles.shareRow}>
+                  <Pressable
+                    style={[styles.shareBtn, styles.shareBtnPrimary, sharing && styles.shareBtnDisabled]}
+                    disabled={sharing}
+                    onPress={() => void handleShareQr()}
+                  >
+                    <Ionicons name="share-social-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.shareBtnPrimaryText}>Share QR</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.shareBtn, styles.shareBtnWhatsApp, sharing && styles.shareBtnDisabled]}
+                    disabled={sharing}
+                    onPress={() => void handleShareWhatsApp()}
+                  >
+                    <Ionicons name="logo-whatsapp" size={16} color="#FFFFFF" />
+                    <Text style={styles.shareBtnPrimaryText}>WhatsApp</Text>
+                  </Pressable>
+                  <Pressable
+                    style={[styles.shareBtn, styles.shareBtnSecondary, sharing && styles.shareBtnDisabled]}
+                    disabled={sharing}
+                    onPress={() => void handleShareMessage()}
+                  >
+                    <Ionicons name="chatbubble-ellipses-outline" size={16} color="#FFFFFF" />
+                    <Text style={styles.shareBtnPrimaryText}>Message</Text>
+                  </Pressable>
+                </View>
+                {shareNotice ? <Text style={styles.shareNotice}>{shareNotice}</Text> : null}
+              </>
+            ) : null}
 
             <View style={styles.metaBox}>
               <Text style={styles.metaRow}>
@@ -431,6 +523,44 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.border,
   },
   zoomText: { fontSize: 13, fontWeight: '600', color: theme.colors.primary },
+  shareRow: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  shareBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: theme.radius.md,
+  },
+  shareBtnPrimary: {
+    backgroundColor: '#F97316',
+  },
+  shareBtnWhatsApp: {
+    backgroundColor: '#1E9E49',
+  },
+  shareBtnSecondary: {
+    backgroundColor: '#123C2E',
+  },
+  shareBtnDisabled: {
+    opacity: 0.6,
+  },
+  shareBtnPrimaryText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  shareNotice: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: theme.colors.secondary,
+    textAlign: 'center',
+  },
   metaBox: {
     width: '100%',
     backgroundColor: theme.colors.surface,

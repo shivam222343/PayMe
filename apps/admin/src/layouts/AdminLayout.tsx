@@ -15,8 +15,8 @@ export function AdminLayout({ children }: PropsWithChildren) {
 
   return (
     <div className="min-h-screen flex bg-payme-bg">
-      <aside className="w-64 bg-payme-primary text-white flex flex-col">
-        <div className="px-6 py-6 border-b border-white/10">
+      <aside className="w-64 bg-payme-primary text-white flex flex-col border-r-4 border-payme-orange">
+        <div className="px-6 py-6 border-b border-payme-orange/40">
           <div className="flex items-center gap-3">
             <img
               src={splashLogo}
@@ -40,7 +40,7 @@ export function AdminLayout({ children }: PropsWithChildren) {
                 to={item.to}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   active
-                    ? 'bg-payme-secondary text-white'
+                    ? 'bg-payme-secondary text-white border-l-4 border-payme-orange'
                     : 'text-white/75 hover:bg-white/10 hover:text-white'
                 }`}
               >

@@ -1,7 +1,9 @@
 import { AuthenticatedUser, AuthTokens, SupportedLanguage } from '@payme/types';
 import { MerchantProfileSummary, useAuthStore } from '../store/authStore';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL || 'http://localhost:4000/api/v1';
+const API_URL = (
+  process.env.EXPO_PUBLIC_API_URL || 'https://payme-gd0r.onrender.com/api/v1'
+).replace(/\/+$/, '');
 
 export class ApiClientError extends Error {
   public readonly status: number;
@@ -54,8 +56,9 @@ async function request<T>(
   const { auth = false, headers, ...rest } = options;
   const { accessToken } = useAuthStore.getState();
 
+  const isFormData = typeof FormData !== 'undefined' && rest.body instanceof FormData;
   const mergedHeaders: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(headers as Record<string, string> | undefined),
   };
 
@@ -269,6 +272,29 @@ export const paymentsApi = {
       method: 'POST',
       auth: true,
       body: JSON.stringify(input),
+    });
+  },
+
+  transcribeVoiceAudio(audioUri: string, preferredLanguage: SupportedLanguage) {
+    const form = new FormData();
+    form.append('audio', {
+      uri: audioUri,
+      name: 'voice-amount.m4a',
+      type: 'audio/mp4',
+    } as unknown as Blob);
+    form.append('preferredLanguage', preferredLanguage);
+
+    return request<{
+      transcript: string;
+      amountPaise: number;
+      inrDecimalString: string;
+      displayAmount: string;
+      detectedLanguage: SupportedLanguage;
+      confidence: 'HIGH' | 'MEDIUM' | 'LOW';
+    }>('/payments/voice/transcribe', {
+      method: 'POST',
+      auth: true,
+      body: form,
     });
   },
 

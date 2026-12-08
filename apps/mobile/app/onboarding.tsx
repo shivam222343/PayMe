@@ -89,6 +89,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary,
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.orange,
   },
   body: {
     flex: 1,
@@ -133,14 +135,16 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: theme.colors.successSoft,
+    backgroundColor: theme.colors.orangeSoft,
+    borderWidth: 1,
+    borderColor: theme.colors.orangeBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   stepNumber: {
     fontSize: 16,
     fontWeight: '700',
-    color: theme.colors.primary,
+    color: theme.colors.orangeDark,
   },
   stepBody: {
     flex: 1,

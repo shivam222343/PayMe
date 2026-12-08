@@ -207,13 +207,13 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cardUnread: {
-    borderColor: theme.colors.accent,
-    backgroundColor: '#F3FBF7',
+    borderColor: theme.colors.orangeBorder,
+    backgroundColor: theme.colors.orangeSoft,
   },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   iconTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
   cardTitle: { fontSize: 15, fontWeight: '700', color: theme.colors.textPrimary, flex: 1 },
-  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.accent },
+  unreadDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.orange },
   cardBody: { fontSize: 13, color: theme.colors.textSecondary, lineHeight: 19 },
   cardTime: { fontSize: 11, color: theme.colors.textSecondary },
 });

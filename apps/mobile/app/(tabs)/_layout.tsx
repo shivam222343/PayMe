@@ -15,7 +15,8 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: theme.colors.textSecondary,
         tabBarStyle: {
           backgroundColor: theme.colors.surface,
-          borderTopColor: theme.colors.border,
+          borderTopColor: theme.colors.orange,
+          borderTopWidth: 2,
           height: 60 + bottomLift,
           paddingBottom: bottomLift,
           paddingTop: 8,

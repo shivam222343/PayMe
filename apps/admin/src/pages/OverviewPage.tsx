@@ -21,10 +21,10 @@ export function OverviewPage() {
       </header>
 
       <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-payme-surface rounded-xl p-5 border border-[#E2E8E4]">
+        <div className="bg-payme-surface rounded-xl p-5 border border-[#DCECE2] border-t-4 border-t-payme-primary">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-payme-muted">API Service</span>
-            <Server className="w-4 h-4 text-payme-primary" />
+            <Server className="w-4 h-4 text-payme-orange" />
           </div>
           <div className="mt-3 flex items-center gap-2">
             {isLoading ? (
@@ -43,7 +43,7 @@ export function OverviewPage() {
           </div>
         </div>
 
-        <div className="bg-payme-surface rounded-xl p-5 border border-[#E2E8E4]">
+        <div className="bg-payme-surface rounded-xl p-5 border border-[#DCECE2] border-t-4 border-t-payme-accent">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-payme-muted">PostgreSQL Ledger</span>
             <Database className="w-4 h-4 text-payme-primary" />
@@ -53,10 +53,10 @@ export function OverviewPage() {
           </div>
         </div>
 
-        <div className="bg-payme-surface rounded-xl p-5 border border-[#E2E8E4]">
+        <div className="bg-payme-surface rounded-xl p-5 border border-[#DCECE2] border-t-4 border-t-payme-orange">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-payme-muted">Redis Cache</span>
-            <Activity className="w-4 h-4 text-payme-primary" />
+            <Activity className="w-4 h-4 text-payme-orange" />
           </div>
           <div className="mt-3 text-lg font-semibold text-payme-text">
             {health ? health.dependencies.redis.status.toUpperCase() : '—'}
@@ -64,11 +64,11 @@ export function OverviewPage() {
         </div>
       </section>
 
-      <section className="bg-payme-surface rounded-xl p-6 border border-[#E2E8E4]">
+      <section className="bg-payme-surface rounded-xl p-6 border border-[#DCECE2]">
         <h3 className="text-base font-semibold text-payme-text">Payment Integration Status</h3>
         <p className="text-sm text-payme-muted mt-1">
           Active provider:{' '}
-          <span className="font-mono text-payme-text">
+          <span className="font-mono px-2 py-0.5 rounded bg-payme-orangeSoft text-payme-orangeDark">
             {health?.paymentProvider.name ?? 'direct_upi_dev'}
           </span>{' '}
           —{' '}

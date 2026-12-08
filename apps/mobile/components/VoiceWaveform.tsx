@@ -46,6 +46,7 @@ export function VoiceWaveform({ active }: { active: boolean }) {
           key={index}
           style={[
             styles.bar,
+            index % 2 === 1 && styles.barOrange,
             {
               transform: [{ scaleY: bar }],
             },
@@ -69,5 +70,8 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 3,
     backgroundColor: theme.colors.accent,
+  },
+  barOrange: {
+    backgroundColor: theme.colors.orange,
   },
 });

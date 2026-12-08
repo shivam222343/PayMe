@@ -286,6 +286,8 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.primary,
     paddingHorizontal: theme.spacing.lg,
     paddingVertical: theme.spacing.md,
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.orange,
   },
   headerTitle: { fontSize: 20, fontWeight: '700', color: '#FFFFFF' },
   modeSwitchRow: {

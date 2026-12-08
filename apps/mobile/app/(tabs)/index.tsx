@@ -27,9 +27,12 @@ import { theme } from '../../constants/theme';
 import { speechRecognitionService } from '../../features/voice/speechRecognitionService';
 import { VoiceFlowState } from '../../features/voice/voicePaymentController';
 import { ApiClientError, notificationsApi, paymentsApi } from '../../services/api';
+import {
+  DEFAULT_QUICK_AMOUNTS,
+  loadMerchantQuickAmounts,
+  saveMerchantQuickAmounts,
+} from '../../services/quickAmounts';
 import { useAuthStore } from '../../store/authStore';
-
-const VOICE_SAMPLES = ['80 rupees', '150 rupees', 'डेढ़ सौ रुपये', 'दीडशे रुपये'];
 
 export default function HomeVoiceScreen() {
   const router = useRouter();
@@ -51,6 +54,12 @@ export default function HomeVoiceScreen() {
   const [cashNote, setCashNote] = useState('');
   const [cashError, setCashError] = useState<string | null>(null);
   const [savingCash, setSavingCash] = useState(false);
+
+  const [quickAmounts, setQuickAmounts] = useState<number[]>(DEFAULT_QUICK_AMOUNTS);
+  const [editQuickMode, setEditQuickMode] = useState(false);
+  const [addTagModalOpen, setAddTagModalOpen] = useState(false);
+  const [customTagInput, setCustomTagInput] = useState('');
+  const [customTagError, setCustomTagError] = useState<string | null>(null);
 
   const notificationsQuery = useQuery({
     queryKey: ['notifications'],
@@ -75,6 +84,16 @@ export default function HomeVoiceScreen() {
       speechRecognitionService.stopListening();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadMerchantQuickAmounts(merchant?.id).then((loaded) => {
+      if (active) setQuickAmounts(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [merchant?.id]);
 
   const unreadCount = (notificationsQuery.data ?? []).filter((n) => !n.isRead).length;
   const activeUpi = merchant?.activePaymentAccount?.upiId;
@@ -126,9 +145,12 @@ export default function HomeVoiceScreen() {
     }
 
     if (flowState === 'LISTENING') {
-      speechRecognitionService.stopListening();
-      setFlowState('IDLE');
-      setSpeechNotice(null);
+      const submittedAudio = await speechRecognitionService.finishActiveCaptureIfAny();
+      if (!submittedAudio) {
+        speechRecognitionService.stopListening();
+        setFlowState('IDLE');
+        setSpeechNotice(null);
+      }
       return;
     }
 
@@ -140,15 +162,9 @@ export default function HomeVoiceScreen() {
 
     const capability = speechRecognitionService.getCapability();
     if (capability === 'MANUAL_TRANSCRIPT_FALLBACK') {
-      const granted = await speechRecognitionService.requestMicrophonePermission();
-      if (!granted) {
-        setFlowState('ERROR');
-        setErrorMessage('Microphone permission denied. Please enable microphone access.');
-        return;
-      }
       setShowManualFallback(true);
       setSpeechNotice(
-        'Native speech-to-text requires a custom dev build; speak a number on Chrome/Edge Web or test a phrase below.',
+        'Live voice listening works on Android or Chrome/Edge. You can type an amount or tap any quick amount tag below.',
       );
       return;
     }
@@ -173,6 +189,46 @@ export default function HomeVoiceScreen() {
         setFlowState((prev) => (prev === 'LISTENING' ? 'IDLE' : prev));
       },
     });
+  };
+
+  const handleTapQuickAmount = (rupeeAmount: number) => {
+    if (!activeUpi) {
+      setErrorMessage('Please configure your Merchant UPI ID in Settings first.');
+      setFlowState('ERROR');
+      return;
+    }
+
+    if (editQuickMode) {
+      const updated = quickAmounts.filter((item) => item !== rupeeAmount);
+      setQuickAmounts(updated.length > 0 ? updated : DEFAULT_QUICK_AMOUNTS);
+      void saveMerchantQuickAmounts(merchant?.id, updated);
+      return;
+    }
+
+    const normalized = normalizeAmountToInr(rupeeAmount * 100);
+    if (!normalized.valid || normalized.amountPaise === undefined) {
+      setErrorMessage(normalized.errorMessage ?? 'Invalid quick amount.');
+      return;
+    }
+    navigateInstantToQr(normalized.amountPaise, `${rupeeAmount}`, lang);
+  };
+
+  const handleAddCustomAmount = async () => {
+    setCustomTagError(null);
+    const cleaned = customTagInput.trim();
+    const parsedNum = Number(cleaned);
+    if (!Number.isInteger(parsedNum) || parsedNum < 1 || parsedNum > 100000) {
+      setCustomTagError('Enter a whole rupee amount between ₹1 and ₹1,00,000.');
+      return;
+    }
+    if (quickAmounts.includes(parsedNum)) {
+      setCustomTagError(`₹${parsedNum} tag already exists.`);
+      return;
+    }
+    const nextList = await saveMerchantQuickAmounts(merchant?.id, [...quickAmounts, parsedNum]);
+    setQuickAmounts(nextList);
+    setCustomTagInput('');
+    setAddTagModalOpen(false);
   };
 
   const handleSaveCash = async () => {
@@ -244,7 +300,7 @@ export default function HomeVoiceScreen() {
               </Text>
             </View>
             <Pressable style={styles.cashPillBtn} onPress={() => setCashModalOpen(true)}>
-              <Ionicons name="cash-outline" size={16} color={theme.colors.primary} />
+              <Ionicons name="cash-outline" size={16} color={theme.colors.orangeDark} />
               <Text style={styles.cashPillText}>+ Record Cash</Text>
             </Pressable>
           </View>
@@ -304,22 +360,16 @@ export default function HomeVoiceScreen() {
                       <Text style={styles.parseBtnText}>Go</Text>
                     </Pressable>
                   </View>
-
-                  <View style={styles.samplesWrap}>
-                    {VOICE_SAMPLES.map((sample) => (
-                      <Pressable
-                        key={sample}
-                        style={styles.sampleChip}
-                        onPress={() => handleManualOrSamplePhrase(sample)}
-                      >
-                        <Text style={styles.sampleText}>{sample}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
                 </>
               ) : null}
 
-              <Pressable onPress={() => void handleTapMic()}>
+              <Pressable
+                onPress={() => {
+                  speechRecognitionService.stopListening();
+                  setFlowState('IDLE');
+                  setSpeechNotice(null);
+                }}
+              >
                 <Text style={styles.cancelLink}>Stop Listening</Text>
               </Pressable>
             </View>
@@ -331,6 +381,48 @@ export default function HomeVoiceScreen() {
               </Text>
             </>
           )}
+
+          {/* Always-visible customizable Quick Amount tags right below Voice Mic */}
+          <View style={styles.quickSection}>
+            <View style={styles.quickHeader}>
+              <Text style={styles.quickTitle}>Quick QR Amounts</Text>
+              <Pressable onPress={() => setEditQuickMode((v) => !v)}>
+                <Text style={styles.quickEditLink}>{editQuickMode ? 'Done' : 'Customize'}</Text>
+              </Pressable>
+            </View>
+            <View style={styles.quickTagsRow}>
+              {quickAmounts.map((amt) => (
+                <Pressable
+                  key={amt}
+                  onPress={() => handleTapQuickAmount(amt)}
+                  onLongPress={() => setEditQuickMode(true)}
+                  style={({ pressed }) => [
+                    styles.quickChip,
+                    editQuickMode && styles.quickChipRemove,
+                    pressed && styles.quickChipPressed,
+                  ]}
+                >
+                  <Text style={[styles.quickChipText, editQuickMode && styles.quickChipRemoveText]}>
+                    ₹{amt}
+                  </Text>
+                  {editQuickMode ? (
+                    <Ionicons name="close-circle" size={14} color={theme.colors.error} />
+                  ) : null}
+                </Pressable>
+              ))}
+              <Pressable
+                style={styles.addChip}
+                onPress={() => {
+                  setCustomTagError(null);
+                  setCustomTagInput('');
+                  setAddTagModalOpen(true);
+                }}
+              >
+                <Ionicons name="add" size={16} color="#FFFFFF" />
+                <Text style={styles.addChipText}>Add</Text>
+              </Pressable>
+            </View>
+          </View>
 
           {errorMessage ? (
             <View style={styles.errorBanner}>
@@ -373,6 +465,32 @@ export default function HomeVoiceScreen() {
         </View>
       </ScrollView>
       </View>
+
+      {/* Custom Quick Amount Modal */}
+      <Modal visible={addTagModalOpen} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeaderRow}>
+              <Text style={styles.modalTitle}>Add Quick Amount Tag</Text>
+              <Pressable onPress={() => setAddTagModalOpen(false)}>
+                <Ionicons name="close" size={24} color={theme.colors.textPrimary} />
+              </Pressable>
+            </View>
+            <Text style={styles.micSubtext}>
+              Tap this tag anytime below the mic button to generate its QR instantly.
+            </Text>
+            {customTagError ? <Text style={styles.errorText}>{customTagError}</Text> : null}
+            <TextInput
+              style={styles.modalInput}
+              value={customTagInput}
+              onChangeText={setCustomTagInput}
+              placeholder="Amount in INR (e.g. 25, 150, 250)"
+              keyboardType="number-pad"
+            />
+            <PrimaryButton title="Add Amount Tag" onPress={() => void handleAddCustomAmount()} />
+          </View>
+        </View>
+      </Modal>
 
       {/* Record Cash Modal */}
       <Modal visible={cashModalOpen} transparent animationType="fade">
@@ -420,6 +538,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    borderBottomWidth: 3,
+    borderBottomColor: theme.colors.orange,
   },
   bellButton: {
     width: 44,
@@ -433,10 +553,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 10,
     right: 10,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: theme.colors.accent,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: theme.colors.orange,
   },
   scrollContent: { padding: theme.spacing.lg, gap: 16, paddingBottom: 36 },
   greetingBlock: { gap: 4 },
@@ -462,24 +582,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: theme.colors.successSoft,
+    backgroundColor: theme.colors.orangeSoft,
+    borderWidth: 1,
+    borderColor: theme.colors.orangeBorder,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: theme.radius.full,
   },
-  cashPillText: { fontSize: 12, fontWeight: '700', color: theme.colors.primary },
+  cashPillText: { fontSize: 12, fontWeight: '700', color: theme.colors.orangeDark },
   voicePanel: { alignItems: 'center', gap: 12, paddingVertical: 8 },
   micOuterRing: {
     width: 152,
     height: 152,
     borderRadius: 76,
-    backgroundColor: theme.colors.successSoft,
+    backgroundColor: theme.colors.orangeSoft,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: theme.colors.accent,
+    borderWidth: 2.5,
+    borderColor: theme.colors.orange,
   },
-  micOuterListening: { borderColor: theme.colors.primary, backgroundColor: '#D6F2E4' },
+  micOuterListening: { borderColor: theme.colors.accent, backgroundColor: theme.colors.successSoft },
   micPressed: { transform: [{ scale: 0.96 }] },
   micInnerCircle: {
     width: 118,
@@ -522,14 +644,70 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   parseBtnText: { color: '#FFFFFF', fontWeight: '600', fontSize: 14 },
-  samplesWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center' },
-  sampleChip: {
+  quickSection: {
+    width: '100%',
+    gap: 8,
+    marginTop: 4,
+  },
+  quickHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  quickTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: theme.colors.textSecondary,
+  },
+  quickEditLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: theme.colors.orangeDark,
+  },
+  quickTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    justifyContent: 'center',
+  },
+  quickChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: theme.colors.successSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: theme.radius.full,
   },
-  sampleText: { fontSize: 12, fontWeight: '600', color: theme.colors.primary },
+  quickChipPressed: { opacity: 0.78 },
+  quickChipText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: theme.colors.primary,
+  },
+  quickChipRemove: {
+    backgroundColor: theme.colors.errorSoft,
+    borderColor: theme.colors.error,
+  },
+  quickChipRemoveText: {
+    color: theme.colors.error,
+  },
+  addChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: theme.colors.orange,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: theme.radius.full,
+  },
+  addChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
   cancelLink: { color: theme.colors.error, fontWeight: '600', fontSize: 13, paddingVertical: 4 },
   errorBanner: {
     width: '100%',

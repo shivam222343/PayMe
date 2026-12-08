@@ -31,7 +31,7 @@ export function PrimaryButton({
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === 'secondary' ? theme.colors.primary : '#FFFFFF'} />
+        <ActivityIndicator color={variant === 'secondary' ? theme.colors.orangeDark : '#FFFFFF'} />
       ) : (
         <Text
           style={[
@@ -57,9 +57,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: theme.spacing.lg,
   },
   secondary: {
-    backgroundColor: theme.colors.surface,
+    backgroundColor: theme.colors.orangeSoft,
     borderWidth: 1.5,
-    borderColor: theme.colors.primary,
+    borderColor: theme.colors.orange,
   },
   danger: {
     backgroundColor: theme.colors.errorSoft,
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   secondaryText: {
-    color: theme.colors.primary,
+    color: theme.colors.orangeDark,
   },
   dangerText: {
     color: theme.colors.error,
