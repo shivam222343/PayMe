@@ -1,0 +1,47 @@
+{
+  "name": "@payme/mobile",
+  "version": "1.0.0",
+  "main": "expo-router/entry",
+  "dependencies": {
+    "@expo/vector-icons": "^15.0.2",
+    "@hookform/resolvers": "^3.10.0",
+    "@payme/shared": "*",
+    "@payme/types": "*",
+    "@payme/validation": "*",
+    "@tanstack/react-query": "^5.66.0",
+    "@types/qrcode": "^1.5.6",
+    "expo": "~58.1.1",
+    "expo-audio": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.17",
+    "expo-notifications": "~58.1.11",
+    "expo-router": "~58.0.34",
+    "expo-secure-store": "~58.0.3",
+    "expo-speech": "~58.0.4",
+    "expo-status-bar": "~58.0.5",
+    "qrcode": "^1.5.4",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-hook-form": "^7.54.2",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0",
+    "react-native-web": "^0.21.4",
+    "socket.io-client": "^4.8.4",
+    "zod": "^3.24.2",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit"
+  },
+  "private": true
+}

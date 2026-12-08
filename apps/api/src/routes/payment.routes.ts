@@ -1,0 +1,50 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import {
+  cashPaymentSchema,
+  createPaymentOrderSchema,
+  paginationQuerySchema,
+  refundTransactionSchema,
+  supportedLanguageSchema,
+  transactionFilterQuerySchema,
+} from '@payme/validation';
+import {
+  cancelPaymentOrderController,
+  createPaymentOrderController,
+  getPaymentOrderController,
+  getPaymentSummaryController,
+  getTransactionByIdController,
+  listPaymentOrdersController,
+  listTransactionsController,
+  parseVoiceTranscriptController,
+  recordCashPaymentController,
+  refundTransactionController,
+} from '../controllers/payment.controller';
+import { authenticate, requireMerchant } from '../middleware/auth';
+import { validateBody, validateQuery } from '../middleware/validate';
+
+export const paymentRouter = Router();
+
+paymentRouter.use(authenticate, requireMerchant);
+
+paymentRouter.post(
+  '/voice/parse',
+  validateBody(
+    z.object({
+      transcript: z.string().max(300),
+      preferredLanguage: supportedLanguageSchema.optional(),
+    }),
+  ),
+  parseVoiceTranscriptController,
+);
+
+paymentRouter.post('/orders', validateBody(createPaymentOrderSchema), createPaymentOrderController);
+paymentRouter.get('/orders', validateQuery(paginationQuerySchema), listPaymentOrdersController);
+paymentRouter.get('/orders/:id', getPaymentOrderController);
+paymentRouter.post('/:id/cancel', cancelPaymentOrderController);
+
+paymentRouter.get('/transactions', validateQuery(transactionFilterQuerySchema), listTransactionsController);
+paymentRouter.get('/transactions/:id', getTransactionByIdController);
+paymentRouter.post('/cash', validateBody(cashPaymentSchema), recordCashPaymentController);
+paymentRouter.post('/:id/refund', validateBody(refundTransactionSchema), refundTransactionController);
+paymentRouter.get('/summary', getPaymentSummaryController);

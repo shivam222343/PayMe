@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  MERCHANT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum SupportedLanguage {
+  EN
+  HI
+  MR
+}
+
+enum MerchantStatus {
+  PENDING_SETUP
+  ACTIVE
+  SUSPENDED
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum PaymentOrderStatus {
+  CREATED
+  PENDING
+  PROCESSING
+  SUCCESS
+  FAILED
+  EXPIRED
+  CANCELLED
+  REFUNDED
+}
+
+enum VerificationMode {
+  UNVERIFIED_DEV_QR
+  AUTHORIZED_PROVIDER
+}
+
+enum OrderSource {
+  VOICE
+  MANUAL
+}
+
+enum PaymentMethod {
+  UPI
+  CASH
+}
+
+enum WebhookProcessingStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED_DUPLICATE
+  REJECTED_SIGNATURE
+  FAILED
+}
+
+enum ExpenseCategoryType {
+  SYSTEM
+  CUSTOM
+}
+
+enum NotificationType {
+  PAYMENT_SUCCESS
+  PAYMENT_FAILED
+  PAYMENT_EXPIRED
+  ACCOUNT_STATUS
+  SYSTEM
+}
+
+model User {
+  id                String            @id @default(uuid())
+  name              String
+  email             String?           @unique
+  phone             String            @unique
+  passwordHash      String
+  role              UserRole          @default(MERCHANT)
+  preferredLanguage SupportedLanguage @default(EN)
+  isVerified        Boolean           @default(false)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  merchant      Merchant?
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+
+  @@index([role])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Merchant {
+  id               String         @id @default(uuid())
+  userId           String         @unique
+  businessName     String
+  businessCategory String
+  address          String
+  merchantStatus   MerchantStatus @default(PENDING_SETUP)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentAccounts   MerchantPaymentAccount[]
+  paymentOrders     PaymentOrder[]
+  transactions      Transaction[]
+  expenses          Expense[]
+  expenseCategories ExpenseCategory[]
+  notifications     MerchantNotification[]
+  auditLogs         AuditLog[]
+
+  @@index([merchantStatus])
+}
+
+model MerchantPaymentAccount {
+  id                        String             @id @default(uuid())
+  merchantId                String
+  provider                  String
+  providerMerchantReference String?
+  upiId                     String
+  verificationStatus        VerificationStatus @default(UNVERIFIED)
+  isActive                  Boolean            @default(true)
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@index([merchantId, isActive])
+}
+
+model PaymentOrder {
+  id               String             @id @default(uuid())
+  merchantId       String
+  orderReference   String             @unique
+  amountPaise      Int
+  currency         String             @default("INR")
+  description      String?
+  upiUri           String
+  verificationMode VerificationMode   @default(UNVERIFIED_DEV_QR)
+  source           OrderSource        @default(VOICE)
+  spokenTranscript String?
+  spokenLanguage   SupportedLanguage?
+  idempotencyKey   String?
+  status           PaymentOrderStatus @default(CREATED)
+  expiresAt        DateTime
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  merchant     Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([merchantId, idempotencyKey])
+  @@index([merchantId])
+  @@index([orderReference])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model Transaction {
+  id                           String             @id @default(uuid())
+  paymentOrderId               String?
+  merchantId                   String
+  provider                     String?
+  providerTransactionReference String?            @unique
+  amountPaise                  Int
+  paymentMethod                PaymentMethod      @default(UPI)
+  status                       PaymentOrderStatus @default(PENDING)
+  paidAt                       DateTime?
+  refundedAmountPaise          Int                @default(0)
+  refundReference              String?
+  refundedAt                   DateTime?
+  createdAt                    DateTime           @default(now())
+  updatedAt                    DateTime           @updatedAt
+
+  paymentOrder PaymentOrder? @relation(fields: [paymentOrderId], references: [id], onDelete: Restrict)
+  merchant     Merchant      @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId])
+  @@index([paymentOrderId])
+  @@index([status])
+  @@index([paidAt])
+  @@index([createdAt])
+}
+
+model PaymentWebhook {
+  id                String                  @id @default(uuid())
+  provider          String
+  eventReference    String
+  eventType         String
+  signatureVerified Boolean                 @default(false)
+  processingStatus  WebhookProcessingStatus @default(RECEIVED)
+  payloadHash       String?
+  errorMessage      String?
+  receivedAt        DateTime                @default(now())
+  processedAt       DateTime?
+
+  @@unique([provider, eventReference])
+  @@index([provider, processingStatus])
+  @@index([receivedAt])
+}
+
+model ExpenseCategory {
+  id           String              @id @default(uuid())
+  merchantId   String?
+  name         String
+  categoryType ExpenseCategoryType @default(SYSTEM)
+  createdAt    DateTime            @default(now())
+
+  merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@index([merchantId])
+}
+
+model Expense {
+  id          String    @id @default(uuid())
+  merchantId  String
+  categoryId  String
+  amountPaise Int
+  description String?
+  expenseDate DateTime
+  receiptUrl  String?
+  deletedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  merchant Merchant        @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  category ExpenseCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([merchantId])
+  @@index([categoryId])
+  @@index([expenseDate])
+  @@index([merchantId, deletedAt])
+}
+
+model MerchantNotification {
+  id               String           @id @default(uuid())
+  merchantId       String
+  title            String
+  message          String
+  notificationType NotificationType @default(SYSTEM)
+  isRead           Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+
+  merchant Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+
+  @@index([merchantId, isRead])
+  @@index([createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  merchantId String?
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([merchantId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

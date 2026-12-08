@@ -1,0 +1,28 @@
+{
+  "name": "payme-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PayMe — Voice-First UPI Payment Acceptance & Smart Financial Management Platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@payme/api",
+    "dev:admin": "npm run dev --workspace=@payme/admin",
+    "dev:mobile": "npm run start --workspace=@payme/mobile",
+    "build:packages": "npm run build --workspace=@payme/types && npm run build --workspace=@payme/validation && npm run build --workspace=@payme/shared",
+    "build:api": "npm run build --workspace=@payme/api",
+    "build:admin": "npm run build --workspace=@payme/admin",
+    "build": "npm run build:packages && npm run build:api && npm run build:admin",
+    "test:api": "npm run test --workspace=@payme/api",
+    "test:packages": "npm run test --workspace=@payme/shared",
+    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present",
+    "prisma:generate": "npm run prisma:generate --workspace=@payme/api",
+    "prisma:migrate": "npm run prisma:migrate --workspace=@payme/api"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  }
+}
